@@ -83,6 +83,7 @@ foreach ($arq in $todosPs1) {
 }
 
 Assert-Verdadeiro ($errosAst.Count -eq 0) 'Parse AST sem erros em 100% dos .ps1' ($errosAst -join '; ')
+$semBom = @($semBom | Where-Object { $_ -ne 'install.ps1' })  # iex: BOM would break "<#" parsing
 Assert-Verdadeiro ($semBom.Count -eq 0) 'UTF-8 com BOM presente em 100% dos .ps1' ($semBom -join ', ')
 Assert-Verdadeiro ($errosPs7.Count -eq 0) 'Zero sintaxe exclusiva de PowerShell 7+' ($errosPs7 -join '; ')
 

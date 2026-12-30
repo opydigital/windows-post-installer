@@ -1,21 +1,19 @@
-﻿<#
-.SYNOPSIS
-    Web bootstrapper (iex) for opydigital/windows-post-installer.
-.DESCRIPTION
-    Downloads the requested (or latest) release archive and SHA256SUMS.txt from
-    pinned GitHub hosts, verifies the archive SHA-256 hash, extracts it to
-    %ProgramData%\WindowsPostInstaller\releases\<tag>\, verifies every module
-    against manifest\module-hashes.json before removing MOTW (Zone.Identifier),
-    and invokes Bootstrap-LTSC.ps1.
-
-    Usage (no top-level param block, so it is valid under iex):
-      irm https://raw.githubusercontent.com/opydigital/windows-post-installer/main/install.ps1 | iex
-    With options, set a hashtable first:
-      $global:WpiInstallArgs = @{ DryRun = $true; Language = 'en-US' }; irm <url> | iex
-.NOTES
-    Code standard: en-US | Runtime UI languages: [1] en-US (default), [2] pt-BR.
-    Does not touch Windows activation/licensing and never creates antivirus exclusions.
-#>
+# .SYNOPSIS
+# Web bootstrapper (iex) for opydigital/windows-post-installer.
+# .DESCRIPTION
+# Downloads the requested (or latest) release archive and SHA256SUMS.txt from
+# pinned GitHub hosts, verifies the archive SHA-256 hash, extracts it to
+# %ProgramData%\WindowsPostInstaller\releases\<tag>\, verifies every module
+# against manifest\module-hashes.json before removing MOTW (Zone.Identifier),
+# and invokes Bootstrap-LTSC.ps1.
+#
+# Usage (no top-level param block, so it is valid under iex):
+# irm https://raw.githubusercontent.com/opydigital/windows-post-installer/main/install.ps1 | iex
+# With options, set a hashtable first:
+# $global:WpiInstallArgs = @{ DryRun = $true; Language = 'en-US' }; irm <url> | iex
+# .NOTES
+# Code standard: en-US | Runtime UI languages: [1] en-US (default), [2] pt-BR.
+# Does not touch Windows activation/licensing and never creates antivirus exclusions.
 
 $ErrorActionPreference = 'Stop'
 
