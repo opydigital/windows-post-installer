@@ -1,0 +1,20 @@
+# Logs e estado local de execução
+Logs/
+*.log
+*.jsonl
+state.json
+state.json.bak
+state.json.tmp
+report-*.json
+
+# Cache e pacotes baixados offline
+offline-cache/
+packages/
+downloads/
+
+# Arquivos temporários do SO / editores
+.DS_Store
+Thumbs.db
+desktop.ini
+*.tmp
+*.swp
