@@ -1,11 +1,11 @@
 ﻿#Requires -Version 5.1
 <#
 .SYNOPSIS
-    Fase F5 — Validação final e geração do relatório JSON estruturado.
+    Phase F5 - Final validation and structured JSON report generation.
 .DESCRIPTION
-    Consolida matriz pacote/versão/registrado/provisionado, serviços Xbox, eventos
-    AppXDeployment-Server das últimas 24h, exceções sha256-only executadas (Resposta #3),
-    degradação de retomada C2, limites do deploy offline (A2) e checklist manual obrigatório.
+    Consolidates package/version/registered/provisioned matrix, Xbox services,
+    AppXDeployment-Server events from the last 24h, sha256-only exceptions (Decision #3),
+    C2 resume degradation, offline deployment limits (A2), and mandatory manual checklist.
 #>
 
 function Invoke-FaseF5Validacao {
@@ -82,9 +82,9 @@ function Invoke-FaseF5Validacao {
     }
     else {
         [pscustomobject]@{
-            winget               = 'Funcional offline via XML de licença provisionado.'
-            storeAndPurchaseApp  = 'Adquirem licença no primeiro acesso online.'
-            xboxLoginAndGamePass = 'Exigem conectividade de rede e interação manual do usuário.'
+            winget               = 'Functional offline via provisioned license XML.'
+            storeAndPurchaseApp  = 'Acquire licenses on first online connection.'
+            xboxLoginAndGamePass = 'Require network connectivity and manual user interaction.'
         }
     }
 
@@ -116,8 +116,8 @@ function Invoke-FaseF5Validacao {
         AvisosPendentes      = @($Estado.AvisosPendentes)
         ChecklistValidacaoManual = @(
             'Login com conta Microsoft no aplicativo Xbox e na Microsoft Store.',
-            'Biblioteca do PC Game Pass visível e atualizada.',
-            'Captura do Game Bar utilizando codificador de hardware (não software).'
+            'PC Game Pass library visible and up to date.',
+            'Game Bar capture using hardware encoder (not software).'
         )
         ResultadosEtapas     = @($ResultadosAnteriores)
     }
@@ -129,11 +129,11 @@ function Invoke-FaseF5Validacao {
         & $prov.WriteArquivoTexto -Path $caminhoRelatorio -Conteudo $jsonRelatorio
     }
 
-    # Destaca exceções sha256-only no log estruturado (Resposta #3)
+    # Highlight sha256-only exceptions in the structured log (Decision #3)
     if (@($Estado.ExcecoesAssinaturaExecutadas).Count -gt 0) {
         foreach ($ex in @($Estado.ExcecoesAssinaturaExecutadas)) {
             Write-LogEstruturado -Nivel 'WARN' -Fase 'F5' -Etapa 'ExcecaoAssinatura' `
-                -Mensagem "DESTAQUE (Resposta #3): artefato executado sob política '$($ex.SignaturePolicy)': $($ex.Artefato) $($ex.Versao) [SHA-256=$($ex.Sha256)]"
+                -Mensagem "HIGHLIGHT (Decision #3): artifact executed under policy '$($ex.SignaturePolicy)': $($ex.Artefato) $($ex.Versao) [SHA-256=$($ex.Sha256)]"
         }
     }
 
@@ -145,7 +145,7 @@ function Invoke-FaseF5Validacao {
     $rF5 = New-ResultadoEtapa -Fase 'F5' -Etapa 'F5.01-ValidacaoERelatorio' `
         -Status $(if ($dryRun) { 'SimuladoDryRun' } else { 'Concluido' }) `
         -CodigoSaida $(if ($codigoAgregado -eq 1 -and -not $dryRun) { 1 } else { 0 }) `
-        -AcaoTomada $(if ($dryRun) { 'DryRun: relatório gerado apenas em memória' } else { "Relatório salvo em $caminhoRelatorio" }) `
+        -AcaoTomada $(if ($dryRun) { 'DryRun: report generated in memory only' } else { "Report saved to $caminhoRelatorio" }) `
         -Detalhes "Pacotes verificados=$($matrizPacotes.Count), EventosAppX24h=$($eventosAppX.Count), ExcecoesAssinatura=$(@($Estado.ExcecoesAssinaturaExecutadas).Count)." `
         -Dados @{ CaminhoRelatorio = $caminhoRelatorio }
 

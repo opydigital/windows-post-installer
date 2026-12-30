@@ -1,11 +1,11 @@
 ﻿#Requires -Version 5.1
 <#
 .SYNOPSIS
-    Fase F0 — Preflight (nenhuma instalação de pacotes).
+    Phase F0 - Preflight (no package installations).
 .DESCRIPTION
-    Executa detecção via Registro, checagem de privilégios/sessão, auditoria dos 10 serviços
-    (incluindo Schedule — emenda C2), auditoria de políticas (sem alterar sem -AllowPolicyOverride),
-    verificação de relógio, disco/rede ou pré-validação offline e ponto de restauração (A1).
+    Runs Registry detection, privilege/session checks, audit of the 10 required services
+    (including Schedule - amendment C2), policy audit (read-only unless -AllowPolicyOverride),
+    clock skew check, disk/network or offline pre-validation, and restore point (A1).
 #>
 
 function Invoke-FaseF0Preflight {
@@ -33,10 +33,10 @@ function Invoke-FaseF0Preflight {
     $allowPolicy = [bool]$Opcoes.AllowPolicyOverride
     $downloadOnly = [bool]$Opcoes.DownloadOnly
 
-    # Variável compartilhada entre etapas desta fase e retorno para o orquestrador
+    # Shared variable across steps in this phase and returned to the orchestrator
     $script:F0InfoSistema = $null
 
-    # F0.01 — Detecção do sistema (nunca por nome comercial/Caption)
+    # F0.01 - System detection (never by marketing name/Caption)
     $r1 = Invoke-Etapa -Fase 'F0' -Etapa 'F0.01-DetectarSistema' -DryRun:$false -Detectar {
         $info = Get-InfoSistema -Manifesto $Manifesto
         $script:F0InfoSistema = $info
@@ -49,7 +49,7 @@ function Invoke-FaseF0Preflight {
                 ErroFatal   = $true
                 CodigoSaida = 2
                 Versao      = "$($info.CurrentBuild).$($info.UBR)"
-                Detalhes    = "Build $($info.CurrentBuild) ($($info.EditionID)) não suportada. LTSC 2019 (17763) e builds < $($Manifesto.systemRules.minimumSupportedBuild) estão fora de escopo."
+                Detalhes    = "Build $($info.CurrentBuild) ($($info.EditionID)) is not supported. LTSC 2019 (17763) and builds < $($Manifesto.systemRules.minimumSupportedBuild) are out of scope."
                 Dados       = @{ InfoSistema = $info }
             }
         }
@@ -61,7 +61,7 @@ function Invoke-FaseF0Preflight {
                 ErroFatal   = $true
                 CodigoSaida = 2
                 Versao      = "$($info.CurrentBuild).$($info.UBR)"
-                Detalhes    = "Arquitetura '$($info.Arquitetura)' não suportada. Suportadas: $($arqsSuportadas -join ', ')."
+                Detalhes    = "Architecture '$($info.Arquitetura)' is not supported. Supported: $($arqsSuportadas -join ', ')."
                 Dados       = @{ InfoSistema = $info }
             }
         }
@@ -83,19 +83,19 @@ function Invoke-FaseF0Preflight {
         return [pscustomobject]@{ InfoSistema = $info; Resultados = $resultados.ToArray(); Abortar = $true }
     }
 
-    # F0.02 — Privilégios administrativos e alerta Session 0
+    # F0.02 - Administrator privileges and Session 0 warning
     $r2 = Invoke-Etapa -Fase 'F0' -Etapa 'F0.02-VerificarPrivilegios' -DryRun:$false -Detectar {
         if (-not $downloadOnly -and -not $info.EhAdmin) {
             return [pscustomobject]@{
                 Satisfeito  = $false
                 ErroFatal   = $true
                 CodigoSaida = 3
-                Detalhes    = 'Privilégio administrativo obrigatório. Execute o bootstrap em sessão elevada.'
+                Detalhes    = 'Administrator privileges are required. Run the bootstrap in an elevated session.'
             }
         }
         $notaSessao = ''
         if ($info.SessionId -eq 0 -and -not $info.EhSystem -and $info.CurrentBuild -ge 26100) {
-            $notaSessao = ' AVISO: Session 0 sob conta não-SYSTEM em build >= 26100 pode falhar no registro AppX com 0x80070005.'
+            $notaSessao = ' WARNING: Session 0 under a non-SYSTEM account on build >= 26100 may fail AppX registration with 0x80070005.'
             Write-LogEstruturado -Nivel 'WARN' -Fase 'F0' -Etapa 'F0.02-VerificarPrivilegios' -Mensagem $notaSessao.Trim()
         }
         return [pscustomobject]@{
@@ -112,7 +112,7 @@ function Invoke-FaseF0Preflight {
         return [pscustomobject]@{ InfoSistema = $info; Resultados = $resultados.ToArray(); Abortar = $true }
     }
 
-    # F0.03 — Estado dos 10 serviços (incluindo Schedule — emenda C2)
+    # F0.03 - Status of the 10 monitored services (including Schedule - amendment C2)
     $r3 = Invoke-Etapa -Fase 'F0' -Etapa 'F0.03-VerificarServicos' -DryRun:$dryRun -Detectar {
         $bloqueadores = @()
         $desativadosOpcionais = @()
@@ -150,7 +150,7 @@ function Invoke-FaseF0Preflight {
                 Satisfeito  = $false
                 ErroFatal   = $true
                 CodigoSaida = 6
-                Detalhes    = "Serviço(s) obrigatório(s) desativado(s) ou ausente(s): $($bloqueadores -join ', '). Execute com -FixServices para reabilitar para Manual."
+                Detalhes    = "Required service(s) disabled or missing: $($bloqueadores -join ', '). Re-run with -FixServices to set them to Manual."
                 Dados       = @{ Servicos = $mapaServicos }
             }
         }
@@ -158,8 +158,8 @@ function Invoke-FaseF0Preflight {
         if ($bloqueadores.Count -gt 0 -or ($desativadosOpcionais.Count -gt 0 -and $fixServices)) {
             return [pscustomobject]@{
                 Satisfeito    = $false
-                AcaoPlanejada = "Reabilitar serviço(s) para Manual: $((@($bloqueadores) + @($desativadosOpcionais)) -join ', ')"
-                Detalhes      = "Serviços desativados detectados."
+                AcaoPlanejada = "Re-enable service(s) to Manual: $((@($bloqueadores) + @($desativadosOpcionais)) -join ', ')"
+                Detalhes      = "Disabled services detected."
                 Dados         = @{
                     Bloqueadores         = $bloqueadores
                     DesativadosOpcionais = $desativadosOpcionais
@@ -169,10 +169,10 @@ function Invoke-FaseF0Preflight {
             }
         }
 
-        # C2: Schedule desativado sem -FixServices -> degradação para RunOnce com WARN explícito
+        # C2: Schedule disabled without -FixServices -> degrade to RunOnce with explicit WARN
         if ($scheduleBloqueado -and -not $fixServices -and $Opcoes.ResumeMode -eq 'ScheduledTask') {
             $Opcoes.ResumeMode = 'RunOnce'
-            $msgC2 = 'C2: serviço Schedule (Task Scheduler) desativado sem -FixServices. Retomada degradada para RunOnce (sujeito a token filtrado/prompt UAC).'
+            $msgC2 = 'C2: Schedule service (Task Scheduler) is disabled without -FixServices. Resume degraded to RunOnce (subject to filtered token/UAC prompt).'
             Write-LogEstruturado -Nivel 'WARN' -Fase 'F0' -Etapa 'F0.03-VerificarServicos' -Mensagem $msgC2
             $Estado.ResumeMode = 'RunOnce'
             $Estado.DegradacaoRetomada = [pscustomobject]@{
@@ -186,12 +186,12 @@ function Invoke-FaseF0Preflight {
 
         if ($desativadosOpcionais.Count -gt 0) {
             Write-LogEstruturado -Nivel 'WARN' -Fase 'F0' -Etapa 'F0.03-VerificarServicos' `
-                -Mensagem "Serviços auxiliares desativados (reportados sem alteração): $($desativadosOpcionais -join ', '). Use -FixServices se desejar configurá-los como Manual."
+                -Mensagem "Auxiliary services disabled (reported without changes): $($desativadosOpcionais -join ', '). Use -FixServices to configure them as Manual."
         }
 
         return [pscustomobject]@{
             Satisfeito = $true
-            Detalhes   = "Todos os $(@($Manifesto.services).Count) serviços verificados (Schedule/C2 avaliado)."
+            Detalhes   = "All $(@($Manifesto.services).Count) services verified (Schedule/C2 evaluated)."
             Dados      = @{ Servicos = $mapaServicos }
         }
     } -Agir {
@@ -216,14 +216,14 @@ function Invoke-FaseF0Preflight {
                         $scheduleFalhou = $true
                     }
                     Write-LogEstruturado -Nivel 'WARN' -Fase 'F0' -Etapa 'F0.03-VerificarServicos' `
-                        -Mensagem "Não foi possível iniciar imediatamente o serviço ${nomeSvc}: $($_.Exception.Message)" `
+                        -Mensagem "Unable to start service ${nomeSvc} immediately: $($_.Exception.Message)" `
                         -HResult (Get-HResultDeErro -Erro $_)
                 }
             }
         }
 
         if ($scheduleFalhou -and $Opcoes.ResumeMode -eq 'ScheduledTask') {
-            $msgC2 = 'C2: Task Scheduler (Schedule) não pôde ser iniciado. Retomada degradada para RunOnce (WARN UAC).'
+            $msgC2 = 'C2: Task Scheduler (Schedule) could not be started. Resume degraded to RunOnce (UAC WARN).'
             Write-LogEstruturado -Nivel 'WARN' -Fase 'F0' -Etapa 'F0.03-VerificarServicos' -Mensagem $msgC2
             $Opcoes.ResumeMode = 'RunOnce'
             $Estado.DegradacaoRetomada = [pscustomobject]@{
@@ -239,8 +239,8 @@ function Invoke-FaseF0Preflight {
             return [pscustomobject]@{
                 Status      = 'ReinicioNecessario'
                 CodigoSaida = 9
-                AcaoTomada  = 'Reabilitação via registro (AppXSvc/StateRepository)'
-                Detalhes    = ($acoes -join ' | ') + ' | Reinício obrigatório para o SCM aplicar o novo tipo de inicialização.'
+                AcaoTomada  = 'Re-enabled via registry (AppXSvc/StateRepository)'
+                Detalhes    = ($acoes -join ' | ') + ' | Reboot required for SCM to apply the new startup type.'
                 Dados       = @{ MotivoReinicio = 'AppXSvc/StateRepository alterados via registro (-FixServices).' }
             }
         }
@@ -248,7 +248,7 @@ function Invoke-FaseF0Preflight {
         return [pscustomobject]@{
             Status      = 'Concluido'
             CodigoSaida = 0
-            AcaoTomada  = "Serviços reabilitados: $($alvos -join ', ')"
+            AcaoTomada  = "Re-enabled services: $($alvos -join ', ')"
             Detalhes    = ($acoes -join ' | ')
         }
     } -Verificar {
@@ -259,13 +259,13 @@ function Invoke-FaseF0Preflight {
                 return [pscustomobject]@{
                     Satisfeito  = $false
                     CodigoSaida = 6
-                    Detalhes    = "Serviço obrigatório $nomeReq permanece desativado após tentativa de correção."
+                    Detalhes    = "Required service $nomeReq remains disabled after remediation attempt."
                 }
             }
         }
         return [pscustomobject]@{
             Satisfeito = $true
-            Detalhes   = 'Serviços obrigatórios confirmados como habilitados.'
+            Detalhes   = 'Required services confirmed enabled.'
         }
     }
     $resultados.Add($r3)
@@ -273,7 +273,7 @@ function Invoke-FaseF0Preflight {
         return [pscustomobject]@{ InfoSistema = $info; Resultados = $resultados.ToArray(); Abortar = $true }
     }
 
-    # F0.04 — Auditoria de políticas (padrão: somente leitura; override exige -AllowPolicyOverride)
+    # F0.04 - Policy audit (read-only by default; override requires -AllowPolicyOverride)
     $r4 = Invoke-Etapa -Fase 'F0' -Etapa 'F0.04-AuditarPoliticas' -DryRun:$dryRun -Detectar {
         $ativasBloqueantes = @()
         $reportadas = @()
@@ -309,7 +309,7 @@ function Invoke-FaseF0Preflight {
                 Satisfeito  = $false
                 ErroFatal   = $true
                 CodigoSaida = 6
-                Detalhes    = "Política(s) bloqueando fases ativas: $listaTxt. Nenhuma política foi alterada (use -AllowPolicyOverride para override temporário com reversão automática)."
+                Detalhes    = "Policy(ies) blocking active phases: $listaTxt. No policies were modified (use -AllowPolicyOverride for temporary override with automatic revert)."
                 Dados       = @{ PoliticasReportadas = $reportadas }
             }
         }
@@ -317,19 +317,19 @@ function Invoke-FaseF0Preflight {
         if ($ativasBloqueantes.Count -gt 0 -and $allowPolicy) {
             if ($info.EmDominio) {
                 Write-LogEstruturado -Nivel 'WARN' -Fase 'F0' -Etapa 'F0.04-AuditarPoliticas' `
-                    -Mensagem 'Máquina em domínio AD: GPO/MDM pode sobrescrever o override temporário de política.'
+                    -Mensagem 'Domain-joined machine: GPO/MDM may overwrite temporary policy overrides.'
             }
             return [pscustomobject]@{
                 Satisfeito    = $false
-                AcaoPlanejada = "Salvar backup e aplicar override temporário em $($ativasBloqueantes.Count) política(s)"
-                Detalhes      = "Override temporário autorizado via -AllowPolicyOverride."
+                AcaoPlanejada = "Back up and temporarily override $($ativasBloqueantes.Count) policy(ies)"
+                Detalhes      = "Temporary override authorized via -AllowPolicyOverride."
                 Dados         = @{ Bloqueantes = $ativasBloqueantes; PoliticasReportadas = $reportadas }
             }
         }
 
         return [pscustomobject]@{
             Satisfeito = $true
-            Detalhes   = if ($reportadas.Count -gt 0) { "Políticas não bloqueantes reportadas: $($reportadas -join ', ')" } else { 'Nenhuma política bloqueante ativa.' }
+            Detalhes   = if ($reportadas.Count -gt 0) { "Non-blocking policies reported: $($reportadas -join ', ')" } else { 'No blocking policies active.' }
             Dados      = @{ PoliticasReportadas = $reportadas }
         }
     } -Agir {
@@ -344,8 +344,8 @@ function Invoke-FaseF0Preflight {
         return [pscustomobject]@{
             Status      = 'Concluido'
             CodigoSaida = 0
-            AcaoTomada  = "Override temporário aplicado (backup salvo em state.json): $($alteradas -join ', ')"
-            Detalhes    = 'As políticas serão restauradas automaticamente no bloco finally ou via -RevertPolicies.'
+            AcaoTomada  = "Temporary override applied (backup saved in state.json): $($alteradas -join ', ')"
+            Detalhes    = 'Policies will be restored automatically in the finally block or via -RevertPolicies.'
         }
     } -Verificar {
         param($det, $resAcao)
@@ -356,13 +356,13 @@ function Invoke-FaseF0Preflight {
                 return [pscustomobject]@{
                     Satisfeito  = $false
                     CodigoSaida = 6
-                    Detalhes    = "Falha ao confirmar override temporário em $caminho\$($p.Name)."
+                    Detalhes    = "Failed to verify temporary override at $caminho\$($p.Name)."
                 }
             }
         }
         return [pscustomobject]@{
             Satisfeito = $true
-            Detalhes   = 'Overrides temporários confirmados (reversão armada).'
+            Detalhes   = 'Temporary overrides confirmed (revert armed).'
         }
     }
     $resultados.Add($r4)
@@ -370,12 +370,12 @@ function Invoke-FaseF0Preflight {
         return [pscustomobject]@{ InfoSistema = $info; Resultados = $resultados.ToArray(); Abortar = $true }
     }
 
-    # F0.05 — Verificação e resync de relógio (desvio >= 5 min quebra licença e login)
+    # F0.05 - Clock skew check and resync (skew >= 5 min breaks licensing and sign-in)
     $r5 = Invoke-Etapa -Fase 'F0' -Etapa 'F0.05-VerificarRelogio' -DryRun:$dryRun -Detectar {
         if ($offline) {
             return [pscustomobject]@{
                 Satisfeito = $true
-                Detalhes   = 'Modo -Offline ativo: verificação HTTP de desvio de relógio ignorada.'
+                Detalhes   = '-Offline mode active: HTTP clock skew check skipped.'
             }
         }
         try {
@@ -383,7 +383,7 @@ function Invoke-FaseF0Preflight {
             if ($null -eq $horaRemota) {
                 return [pscustomobject]@{
                     Satisfeito = $true
-                    Detalhes   = 'Cabeçalho Date indisponível; prosseguindo sem resync.'
+                    Detalhes   = 'HTTP Date header unavailable; continuing without resync.'
                 }
             }
             $horaLocal = & $prov.GetAmbienteTimeUtc
@@ -393,19 +393,19 @@ function Invoke-FaseF0Preflight {
                 return [pscustomobject]@{
                     Satisfeito    = $false
                     AcaoPlanejada = "Executar w32tm /resync /force (desvio=$([Math]::Round($desvioMin, 1)) min)"
-                    Detalhes      = "Desvio de relógio detectado: $([Math]::Round($desvioMin, 1)) minutos (limite: $limite min)."
+                    Detalhes      = "Clock skew detected: $([Math]::Round($desvioMin, 1)) minutes (limit: $limite min)."
                     Dados         = @{ DesvioMin = $desvioMin }
                 }
             }
             return [pscustomobject]@{
                 Satisfeito = $true
-                Detalhes   = "Relógio dentro da tolerância (desvio=$([Math]::Round($desvioMin, 1)) min)."
+                Detalhes   = "Clock within tolerance (skew=$([Math]::Round($desvioMin, 1)) min)."
             }
         }
         catch {
             return [pscustomobject]@{
                 Satisfeito = $true
-                Detalhes   = "Checagem de relógio não concluída (será reavaliada em conectividade): $($_.Exception.Message)"
+                Detalhes   = "Clock check incomplete (will be rechecked when connected): $($_.Exception.Message)"
             }
         }
     } -Agir {
@@ -420,7 +420,7 @@ function Invoke-FaseF0Preflight {
     } -Verificar {
         $horaRemota = & $prov.GetCabecalhoDateHttp -Uri ([string]$Manifesto.endpoints.displayCatalogRoot)
         if ($null -eq $horaRemota) {
-            return [pscustomobject]@{ Satisfeito = $true; Parcial = $true; Detalhes = 'Resync executado, mas não foi possível confirmar cabeçalho Date.' }
+            return [pscustomobject]@{ Satisfeito = $true; Parcial = $true; Detalhes = 'Resync executed, but Date header could not be confirmed.' }
         }
         $horaLocal = & $prov.GetAmbienteTimeUtc
         $desvioMin = [Math]::Abs(($horaRemota - $horaLocal).TotalMinutes)
@@ -428,14 +428,14 @@ function Invoke-FaseF0Preflight {
             return [pscustomobject]@{
                 Satisfeito = $true
                 Parcial    = $true
-                Detalhes   = "Desvio de relógio permanece >= 5 min ($([Math]::Round($desvioMin, 1)) min) após resync."
+                Detalhes   = "Clock skew remains >= 5 min ($([Math]::Round($desvioMin, 1)) min) after resync."
             }
         }
-        return [pscustomobject]@{ Satisfeito = $true; Detalhes = "Relógio sincronizado (desvio=$([Math]::Round($desvioMin, 1)) min)." }
+        return [pscustomobject]@{ Satisfeito = $true; Detalhes = "Clock synchronized (skew=$([Math]::Round($desvioMin, 1)) min)." }
     }
     $resultados.Add($r5)
 
-    # F0.06 — Espaço em disco e conectividade de rede (ou pré-validação completa -Offline)
+    # F0.06 - Disk space and network connectivity (or full -Offline pre-validation)
     $r6 = Invoke-Etapa -Fase 'F0' -Etapa 'F0.06-VerificarDiscoERedeOuOffline' -DryRun:$false -Detectar {
         $drive = & $prov.GetSystemDrive
         $livre = [long](& $prov.GetEspacoLivreBytes -Caminho $drive)
@@ -445,7 +445,7 @@ function Invoke-FaseF0Preflight {
                 Satisfeito  = $false
                 ErroFatal   = $true
                 CodigoSaida = 4
-                Detalhes    = "Espaço livre insuficiente em $drive ($([Math]::Round($livre / 1GB, 2)) GB < $([Math]::Round($minimo / 1GB, 2)) GB)."
+                Detalhes    = "Insufficient free space on $drive ($([Math]::Round($livre / 1GB, 2)) GB < $([Math]::Round($minimo / 1GB, 2)) GB)."
             }
         }
 
@@ -464,16 +464,16 @@ function Invoke-FaseF0Preflight {
                     Satisfeito  = $false
                     ErroFatal   = $true
                     CodigoSaida = $resOff.CodigoSaida
-                    Detalhes    = "Pré-validação offline falhou: $($resOff.Erros -join ' | ')"
+                    Detalhes    = "Offline pre-validation failed: $($resOff.Erros -join ' | ')"
                 }
             }
             return [pscustomobject]@{
                 Satisfeito = $true
-                Detalhes   = "Disco OK ($([Math]::Round($livre / 1GB, 2)) GB) e pacote offline pré-validado em $source."
+                Detalhes   = "Disk OK ($([Math]::Round($livre / 1GB, 2)) GB) and offline bundle pre-validated at $source."
             }
         }
 
-        # Online: valida conectividade antes de qualquer mutação (sem rede sem -Offline -> exit 4)
+        # Online: check connectivity before any mutation (no network without -Offline -> exit 4)
         $hostsTeste = @(
             [string]$Manifesto.endpoints.displayCatalogRoot,
             [string]$Manifesto.endpoints.fe3Delivery
@@ -485,14 +485,14 @@ function Invoke-FaseF0Preflight {
                     Satisfeito  = $false
                     ErroFatal   = $true
                     CodigoSaida = 4
-                    Detalhes    = "Sem conectividade com $urlTeste ($($resHttp.Erro)) e -Offline não foi especificado. Nenhuma alteração realizada."
+                    Detalhes    = "No connectivity to $urlTeste ($($resHttp.Erro)) and -Offline was not specified. No changes made."
                 }
             }
         }
 
         return [pscustomobject]@{
             Satisfeito = $true
-            Detalhes   = "Disco OK ($([Math]::Round($livre / 1GB, 2)) GB) e endpoints Microsoft acessíveis."
+            Detalhes   = "Disk OK ($([Math]::Round($livre / 1GB, 2)) GB) and Microsoft endpoints reachable."
         }
     } -Agir {
         return [pscustomobject]@{ Status = 'Concluido' }
@@ -504,13 +504,13 @@ function Invoke-FaseF0Preflight {
         return [pscustomobject]@{ InfoSistema = $info; Resultados = $resultados.ToArray(); Abortar = $true }
     }
 
-    # F0.07 — Ponto de restauração (Ajuste A1: com Proteção do Sistema desativada, reportar WARN e seguir)
+    # F0.07 - Restore point (Adjustment A1: if System Protection is disabled, log WARN and continue)
     $r7 = Invoke-Etapa -Fase 'F0' -Etapa 'F0.07-PontoRestauracao' -DryRun:$dryRun -Detectar {
         if ($downloadOnly) {
-            return [pscustomobject]@{ Satisfeito = $true; Detalhes = 'Modo -DownloadOnly: ponto de restauração dispensado.' }
+            return [pscustomobject]@{ Satisfeito = $true; Detalhes = '-DownloadOnly mode: restore point skipped.' }
         }
 
-        # Idempotência estrita (Seção 10): se nenhuma fase ativa tem alteração pendente, não cria novo restore point
+        # Strict idempotency (Section 10): skip restore point when no active phase has pending changes
         $haPendencia = $false
         if (($FasesAtivas -contains 'F1') -and $info.RamoUwp -ne 'JaSatisfeito') { $haPendencia = $true }
         if (-not $haPendencia -and ($FasesAtivas -contains 'F2')) {
@@ -542,14 +542,14 @@ function Invoke-FaseF0Preflight {
         if (-not $haPendencia) {
             return [pscustomobject]@{
                 Satisfeito = $true
-                Detalhes   = 'Sistema já satisfeito: ponto de restauração não necessário (idempotência).'
+                Detalhes   = 'System already satisfied: restore point not required (idempotency).'
             }
         }
 
         return [pscustomobject]@{
             Satisfeito    = $false
-            AcaoPlanejada = 'Criar ponto de restauração (se Proteção do Sistema estiver ativa)'
-            Detalhes      = 'Tentativa de criação de ponto de restauração pré-execução.'
+            AcaoPlanejada = 'Create restore point (if System Protection is enabled)'
+            Detalhes      = 'Pre-run restore point creation attempt.'
         }
     } -Agir {
         try {
@@ -557,13 +557,13 @@ function Invoke-FaseF0Preflight {
             return [pscustomobject]@{
                 Status      = 'Concluido'
                 CodigoSaida = 0
-                AcaoTomada  = 'Ponto de restauração criado'
-                Detalhes    = 'Checkpoint registrado antes das alterações.'
+                AcaoTomada  = 'Restore point created'
+                Detalhes    = 'Checkpoint recorded before making changes.'
             }
         }
         catch {
-            # A1: NÃO habilita System Restore e NÃO falha o bootstrap; reporta WARN e segue
-            $msgA1 = "A1: ponto de restauração indisponível ou Proteção do Sistema desativada ($($_.Exception.Message)). Prosseguindo sem habilitar System Restore."
+            # A1: NEVER enable System Restore and NEVER fail the bootstrap; log WARN and continue
+            $msgA1 = "A1: restore point unavailable or System Protection disabled ($($_.Exception.Message)). Continuing without enabling System Restore."
             Write-LogEstruturado -Nivel 'WARN' -Fase 'F0' -Etapa 'F0.07-PontoRestauracao' -Mensagem $msgA1 -HResult (Get-HResultDeErro -Erro $_)
             $Estado.AvisosPendentes = @($Estado.AvisosPendentes) + $msgA1
             return [pscustomobject]@{
@@ -574,7 +574,7 @@ function Invoke-FaseF0Preflight {
             }
         }
     } -Verificar {
-        return [pscustomobject]@{ Satisfeito = $true; Detalhes = 'Etapa de ponto de restauração finalizada (A1).' }
+        return [pscustomobject]@{ Satisfeito = $true; Detalhes = 'Restore point step completed (A1).' }
     }
     $resultados.Add($r7)
 

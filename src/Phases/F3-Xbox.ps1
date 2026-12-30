@@ -4,7 +4,7 @@
     Fase F3 — Ecossistema Xbox.
 .DESCRIPTION
     Verifica SystemApps inbox (_cw5n1h2txyewy), valida wlidsvc/TokenBroker e instala em
-    ordem rígida os pacotes Store (_8wekyb3d8bbwe): GamingServices (com reparo condicional
+    strict order the Store packages (_8wekyb3d8bbwe): GamingServices (with conditional repair
     SYSTEM da lacuna 7.3), TCUI, Game Bar, Speech Overlay (opcional) e App Xbox.
     Nunca instala pacotes listados em excludedPackages no manifesto.
 #>
@@ -44,12 +44,12 @@ function Invoke-FaseF3Xbox {
             }
         }
         if ($faltandoOuQuebrados.Count -eq 0) {
-            return [pscustomobject]@{ Satisfeito = $true; Detalhes = 'SystemApps inbox (_cw5n1h2txyewy) íntegros.' }
+            return [pscustomobject]@{ Satisfeito = $true; Detalhes = 'Inbox SystemApps (_cw5n1h2txyewy) healthy.' }
         }
         return [pscustomobject]@{
             Satisfeito    = $false
             AcaoPlanejada = "Re-registrar SystemApps inbox: $(($faltandoOuQuebrados | ForEach-Object { $_.Name }) -join ', ')"
-            Detalhes      = 'Componentes inbox exigem apenas verificação/re-registro (nunca provisionamento Store).'
+            Detalhes      = 'Inbox components only require verification/re-registration (never Store provisioning).'
             Dados         = @{ Quebrados = $faltandoOuQuebrados }
         }
     } -Agir {
@@ -71,7 +71,7 @@ function Invoke-FaseF3Xbox {
                 Status      = 'ParcialAviso'
                 CodigoSaida = 10
                 AcaoTomada  = "Re-registrados: $($reparados -join ', ')"
-                Detalhes    = "SystemApp(s) inbox não encontrados na imagem: $($ausentesEmDisco -join ', ')."
+                Detalhes    = "Inbox SystemApp(s) not found in image: $($ausentesEmDisco -join ', ')."
             }
         }
         return [pscustomobject]@{
@@ -95,7 +95,7 @@ function Invoke-FaseF3Xbox {
     }
     $resultados.Add($rInbox)
 
-    # F3.02 — Serviços críticos de login Xbox: wlidsvc e TokenBroker
+    # F3.02 - Critical Xbox sign-in services: wlidsvc and TokenBroker
     $rSvcs = Invoke-Etapa -Fase 'F3' -Etapa 'F3.02-ServicosLoginXbox' -DryRun:$dryRun -Detectar {
         $desativados = @()
         foreach ($nomeSvc in @('wlidsvc', 'TokenBroker')) {
@@ -105,20 +105,20 @@ function Invoke-FaseF3Xbox {
             }
         }
         if ($desativados.Count -eq 0) {
-            return [pscustomobject]@{ Satisfeito = $true; Detalhes = 'Serviços wlidsvc e TokenBroker habilitados.' }
+            return [pscustomobject]@{ Satisfeito = $true; Detalhes = 'Services wlidsvc and TokenBroker are enabled.' }
         }
         if (-not $fixServices) {
             return [pscustomobject]@{
                 Satisfeito  = $false
                 ErroFatal   = $true
                 CodigoSaida = 6
-                Detalhes    = "Serviço(s) de login Xbox desativado(s): $($desativados -join ', '). wlidsvc desativado quebra o login Xbox. Execute com -FixServices."
+                Detalhes    = "Xbox sign-in service(s) disabled: $($desativados -join ', '). Disabled wlidsvc breaks Xbox sign-in. Re-run with -FixServices."
             }
         }
         return [pscustomobject]@{
             Satisfeito    = $false
             AcaoPlanejada = "Configurar para Manual e iniciar: $($desativados -join ', ')"
-            Detalhes      = 'Corrigindo serviços de autenticação Xbox.'
+            Detalhes      = 'Remediating Xbox authentication services.'
             Dados         = @{ Desativados = $desativados }
         }
     } -Agir {
@@ -130,7 +130,7 @@ function Invoke-FaseF3Xbox {
             }
             catch {
                 Write-LogEstruturado -Nivel 'WARN' -Fase 'F3' -Etapa 'F3.02-ServicosLoginXbox' `
-                    -Mensagem "Não foi possível iniciar imediatamente ${nomeSvc}: $($_.Exception.Message)" `
+                    -Mensagem "Unable to start ${nomeSvc} immediately: $($_.Exception.Message)" `
                     -HResult (Get-HResultDeErro -Erro $_)
             }
         }
@@ -149,7 +149,7 @@ function Invoke-FaseF3Xbox {
         return [pscustomobject]@{ Resultados = $resultados.ToArray(); Abortar = $true }
     }
 
-    # Ordem rígida: GamingServices -> TCUI -> Game Bar -> Speech Overlay (opt) -> App Xbox
+    # Strict order: GamingServices -> TCUI -> Game Bar -> Speech Overlay (opt) -> Xbox app
     $pacotesF3 = @($Manifesto.uwpPackages | Where-Object { $_.phase -eq 'F3' } | Sort-Object -Property order)
     foreach ($pkg in $pacotesF3) {
         if ($excluidos -contains [string]$pkg.name) {
@@ -178,7 +178,7 @@ function Invoke-FaseF3Xbox {
                     return [pscustomobject]@{
                         Satisfeito = $true
                         Versao     = $verAtual
-                        Detalhes   = 'GamingServices e serviços GamingServices/GamingServicesNet íntegros.'
+                        Detalhes   = 'GamingServices package and GamingServices/GamingServicesNet services healthy.'
                     }
                 }
                 $precisaReparo = ($allUsers.Count -gt 0 -and -not $servicosOk) -or ($okUser.Count -eq 0 -and ($gs1.Existe -or $gs2.Existe))
@@ -192,7 +192,7 @@ function Invoke-FaseF3Xbox {
             }
 
             if ($okUser.Count -gt 0 -and $provs.Count -gt 0) {
-                return [pscustomobject]@{ Satisfeito = $true; Versao = $verAtual; Detalhes = "$($pkg.name) já registrado e provisionado ($verAtual)." }
+                return [pscustomobject]@{ Satisfeito = $true; Versao = $verAtual; Detalhes = "$($pkg.name) already registered and provisioned ($verAtual)." }
             }
             return [pscustomobject]@{
                 Satisfeito    = $false
@@ -210,7 +210,7 @@ function Invoke-FaseF3Xbox {
                         & $prov.StopProcesso -Id ([int]$p.Id) -Nome ([string]$p.Name)
                     }
                     catch {
-                        Write-Verbose "Processo $($p.Name) já encerrado: $($_.Exception.Message)"
+                        Write-Verbose "Process $($p.Name) already exited: $($_.Exception.Message)"
                     }
                 }
                 foreach ($svcGs in @('GamingServices', 'GamingServicesNet')) {
@@ -218,7 +218,7 @@ function Invoke-FaseF3Xbox {
                         & $prov.StopServico -Nome $svcGs
                     }
                     catch {
-                        Write-Verbose "Serviço $svcGs não pôde ser parado: $($_.Exception.Message)"
+                        Write-Verbose "Service $svcGs could not be stopped: $($_.Exception.Message)"
                     }
                 }
                 foreach ($pAnt in @($det.Dados.PacotesAtuais)) {
@@ -242,7 +242,7 @@ function Invoke-FaseF3Xbox {
                     }
                 }
 
-                # Limpeza de chaves de serviço sob SYSTEM (7.3)
+                # Clean up service registry keys under SYSTEM (7.3)
                 $resLimp = Invoke-LimpezaChavesGamingServicesComoSystem
                 if ($resLimp.ReinicioNecessario) {
                     return [pscustomobject]@{
@@ -251,7 +251,7 @@ function Invoke-FaseF3Xbox {
                         HResult     = $resLimp.HResult
                         AcaoTomada  = 'Reparo GamingServices (SYSTEM)'
                         Detalhes    = $resLimp.Detalhes
-                        Dados       = @{ MotivoReinicio = 'Chave de serviço GamingServices marcada para exclusão (Win32 1072).' }
+                        Dados       = @{ MotivoReinicio = 'GamingServices service key marked for deletion (Win32 1072).' }
                     }
                 }
                 if (-not $resLimp.Sucesso) {
@@ -297,13 +297,13 @@ function Invoke-FaseF3Xbox {
             $verDepois = if ($okUser.Count -gt 0) { [string]$okUser[0].Version } elseif ($provs.Count -gt 0) { [string]$provs[0].Version } else { '' }
 
             if (-not $InfoSistema.EhSystem -and $okUser.Count -eq 0) {
-                return [pscustomobject]@{ Satisfeito = $false; CodigoSaida = 7; Versao = $verDepois; Detalhes = "$($pkg.name) não registrado após instalação." }
+                return [pscustomobject]@{ Satisfeito = $false; CodigoSaida = 7; Versao = $verDepois; Detalhes = "$($pkg.name) not registered after installation." }
             }
             if ($ehGamingServices) {
                 $gs1 = & $prov.GetServicoStatus -Nome 'GamingServices'
                 $gs2 = & $prov.GetServicoStatus -Nome 'GamingServicesNet'
                 if (-not $gs1.Existe -or -not $gs2.Existe) {
-                    return [pscustomobject]@{ Satisfeito = $false; CodigoSaida = 7; Versao = $verDepois; Detalhes = "Serviços GamingServices/GamingServicesNet ausentes após provisionamento." }
+                    return [pscustomobject]@{ Satisfeito = $false; CodigoSaida = 7; Versao = $verDepois; Detalhes = "GamingServices/GamingServicesNet services missing after provisioning." }
                 }
             }
             if ($provs.Count -eq 0) {

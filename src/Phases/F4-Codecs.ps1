@@ -1,11 +1,11 @@
 ﻿#Requires -Version 5.1
 <#
 .SYNOPSIS
-    Fase F4 — Codecs e extensões de imagem.
+    Phase F4 - Codecs and image extensions.
 .DESCRIPTION
     HEVC (OEM condicional, nunca automatiza compra da variante paga 9NMZLZ57R3T7),
     AV1, VP9, Web Media, WebP, HEIF e Raw Image. Fallbacks LAV Filters e Icaros somente
-    sob flag explícita -EnableCodecFallback (política sha256-only registrada em F5).
+    only under explicit -EnableCodecFallback flag (sha256-only policy recorded in F5).
 #>
 
 function Invoke-FaseF4Codecs {
@@ -38,7 +38,7 @@ function Invoke-FaseF4Codecs {
             $okOem = @(& $prov.GetAppxAllUsers -Nome ([string]$pkg.name) | Where-Object { $_.Status -eq 'Ok' -or [string]::IsNullOrWhiteSpace($_.Status) })
             $provs = @(& $prov.GetAppxProvisioned | Where-Object { $_.DisplayName -eq [string]$pkg.name })
 
-            # HEVC: aceita também a variante paga se o usuário já a tiver adquirido manualmente
+            # HEVC: accept the paid Store variant if the user already purchased it manually
             if ($ehHevc -and $pkg.PSObject.Properties['paidVariantDetectOnly']) {
                 $nomePago = [string]$pkg.paidVariantDetectOnly.name
                 $okPago = @(& $prov.GetAppxAllUsers -Nome $nomePago | Where-Object { $_.Status -eq 'Ok' -or [string]::IsNullOrWhiteSpace($_.Status) })
@@ -46,7 +46,7 @@ function Invoke-FaseF4Codecs {
                     return [pscustomobject]@{
                         Satisfeito = $true
                         Versao     = [string]$okPago[0].Version
-                        Detalhes   = "HEVC pago ($nomePago) já adquirido/instalado pelo usuário (nenhuma compra automatizada)."
+                        Detalhes   = "Paid HEVC ($nomePago) already owned/installed by user (no automated purchase)."
                     }
                 }
             }
@@ -55,7 +55,7 @@ function Invoke-FaseF4Codecs {
                 return [pscustomobject]@{
                     Satisfeito = $true
                     Versao     = [string]$okOem[0].Version
-                    Detalhes   = "$($pkg.name) já registrado e provisionado ($($okOem[0].Version))."
+                    Detalhes   = "$($pkg.name) already registered and provisioned ($($okOem[0].Version))."
                 }
             }
 
@@ -77,14 +77,14 @@ function Invoke-FaseF4Codecs {
                 -SemSleep:([bool]$Opcoes.SemSleep)
 
             if ($ehHevc -and -not $resInst.Sucesso) {
-                # Política 7.7: indisponibilidade de HEVC OEM nunca quebra F4 e nunca compra a variante paga
-                $msgHevc = 'HEVC OEM indisponível neste dispositivo/pacote offline. Nenhuma compra automatizada foi executada (use -EnableCodecFallback se desejar LAV Filters/Icaros).'
+                # Policy 7.7: unavailable OEM HEVC never breaks F4 and never purchases the paid variant
+                $msgHevc = 'OEM HEVC unavailable for this device/offline bundle. No automated purchase was executed (use -EnableCodecFallback for LAV Filters/Icaros).'
                 Write-LogEstruturado -Nivel 'WARN' -Fase 'F4' -Etapa ([string]$pkg.stepId) -Mensagem $msgHevc
                 $Estado.AvisosPendentes = @($Estado.AvisosPendentes) + $msgHevc
                 return [pscustomobject]@{
                     Status      = 'ParcialAviso'
                     CodigoSaida = 10
-                    AcaoTomada  = 'HEVC OEM indisponível (sem compra)'
+                    AcaoTomada  = 'OEM HEVC unavailable (no purchase)'
                     Detalhes    = $msgHevc
                 }
             }
@@ -111,31 +111,31 @@ function Invoke-FaseF4Codecs {
             $provs = @(& $prov.GetAppxProvisioned | Where-Object { $_.DisplayName -eq [string]$pkg.name })
             $ver = if ($okUser.Count -gt 0) { [string]$okUser[0].Version } elseif ($provs.Count -gt 0) { [string]$provs[0].Version } else { '' }
             if ($ehHevc -and $okUser.Count -eq 0 -and $provs.Count -eq 0) {
-                return [pscustomobject]@{ Satisfeito = $true; Parcial = $true; Detalhes = 'HEVC não instalado (condicional OEM).' }
+                return [pscustomobject]@{ Satisfeito = $true; Parcial = $true; Detalhes = 'HEVC not installed (OEM conditional).' }
             }
             if (-not $InfoSistema.EhSystem -and $okUser.Count -eq 0) {
-                return [pscustomobject]@{ Satisfeito = $false; CodigoSaida = 7; Versao = $ver; Detalhes = "$($pkg.name) não registrado após instalação." }
+                return [pscustomobject]@{ Satisfeito = $false; CodigoSaida = 7; Versao = $ver; Detalhes = "$($pkg.name) not registered after installation." }
             }
             if ($provs.Count -eq 0) {
-                return [pscustomobject]@{ Satisfeito = $true; Parcial = $true; Versao = $ver; Detalhes = "$($pkg.name) registrado, mas não provisionado." }
+                return [pscustomobject]@{ Satisfeito = $true; Parcial = $true; Versao = $ver; Detalhes = "$($pkg.name) registered, but not provisioned." }
             }
             return [pscustomobject]@{ Satisfeito = $true; Versao = $ver; Detalhes = "$($pkg.name) verificado ($ver)." }
         }
         $resultados.Add($rPkg)
     }
 
-    # Fallbacks opcionais (nunca padrão): LAV Filters e Icaros apenas com -EnableCodecFallback
+    # Optional fallbacks (never default): LAV Filters and Icaros only with -EnableCodecFallback
     if ([bool]$Opcoes.EnableCodecFallback) {
         foreach ($fb in @($Manifesto.optionalCodecFallbacks)) {
             $rFb = Invoke-Etapa -Fase 'F4' -Etapa "F4.Fallback-$($fb.name)" -DryRun:$dryRun -Detectar {
                 $chaveUninst = "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\$($fb.name)_is1"
                 if (& $prov.TestRegistroChaveExiste -Caminho $chaveUninst) {
-                    return [pscustomobject]@{ Satisfeito = $true; Versao = [string]$fb.version; Detalhes = "Fallback $($fb.name) já instalado." }
+                    return [pscustomobject]@{ Satisfeito = $true; Versao = [string]$fb.version; Detalhes = "Fallback $($fb.name) already installed." }
                 }
                 return [pscustomobject]@{
                     Satisfeito    = $false
                     AcaoPlanejada = "Instalar fallback opcional $($fb.name) $($fb.version) (sha256-only)"
-                    Detalhes      = 'Cobre players DirectShow e miniaturas Explorer; não substitui decoder MFT nativo HEIC no app Fotos.'
+                    Detalhes      = 'Covers DirectShow players and Explorer thumbnails; does not replace native HEIC MFT decoder in Photos.'
                 }
             } -Agir {
                 $exeFb = ''

@@ -1,12 +1,12 @@
 ﻿#Requires -Version 5.1
 <#
 .SYNOPSIS
-    Verificação de privilégios e elevação efêmera para NT AUTHORITY\SYSTEM (lacuna 7.3).
+    Privilege checks and ephemeral NT AUTHORITY\SYSTEM elevation (gap 7.3).
 .DESCRIPTION
     As chaves HKLM:\SYSTEM\CurrentControlSet\Services\GamingServices e GamingServicesNet
-    frequentemente pertencem a SYSTEM ou TrustedInstaller. Este módulo tenta primeiro a
-    remoção limpa e, se bloqueado por ACL, executa um script temporário protegido via ACL
-    em Tarefa Agendada efêmera sob NT AUTHORITY\SYSTEM (sem binários de terceiros).
+    often belong to SYSTEM or TrustedInstaller. This module attempts direct removal first
+    and, if blocked by ACL, executes an ACL-protected temporary script
+    via an ephemeral Scheduled Task running as NT AUTHORITY\SYSTEM (no third-party binaries).
 #>
 
 function Test-PrivilegioAdmin {
@@ -33,12 +33,12 @@ function Test-SessaoZero {
 function Invoke-LimpezaChavesComoSystemReal {
     <#
     .SYNOPSIS
-        Executa a limpeza das chaves de serviço GamingServices sob NT AUTHORITY\SYSTEM.
+        Cleans up GamingServices registry keys under NT AUTHORITY\SYSTEM.
     .DESCRIPTION
-        Cria uma tarefa agendada efêmera com ACL restrita (SYSTEM + Administrators), habilita
-        SeTakeOwnershipPrivilege/SeRestorePrivilege via advapi32.dll se necessário para
-        chaves de propriedade de TrustedInstaller, executa sc.exe delete + remoção de chave e
-        remove tanto a tarefa quanto os arquivos temporários no bloco finally.
+        Creates an ephemeral scheduled task with restricted ACL (SYSTEM + Administrators), enables
+        SeTakeOwnershipPrivilege/SeRestorePrivilege via advapi32.dll when required for
+        TrustedInstaller-owned keys, runs sc.exe delete plus registry key removal, and
+        removes both the scheduled task and temporary files in the finally block.
     #>
     [CmdletBinding()]
     param(
@@ -59,7 +59,7 @@ function Invoke-LimpezaChavesComoSystemReal {
     $null = New-Item -ItemType Directory -Path $pastaTemp -Force
 
     try {
-        # Restringe ACL do diretório temporário apenas a SYSTEM e BUILTIN\Administrators
+        # Restrict temporary directory ACL exclusively to SYSTEM and BUILTIN\Administrators
         $acl = New-Object System.Security.AccessControl.DirectorySecurity
         $acl.SetAccessRuleProtection($true, $false)
         $regraSystem = New-Object System.Security.AccessControl.FileSystemAccessRule(
@@ -125,7 +125,7 @@ foreach (`$subChave in `$chavesAlvo) {
     `$scOut = & sc.exe delete `$nomeSvc 2>&1
     if (`$LASTEXITCODE -eq 1072) {
         `$reinicioNecessario = `$true
-        `$erros += "Serviço `$nomeSvc marcado para exclusão (Win32 1072); reinício obrigatório."
+        `$erros += "Service `$nomeSvc marked for deletion (Win32 1072); reboot required."
     }
 
     `$caminhoReg = `$subChave -replace '^HKLM:\\\\', ''
@@ -253,14 +253,14 @@ foreach (`$subChave in `$chavesAlvo) {
             $null = Invoke-ComandoInterno -Arquivo 'schtasks.exe' -Argumentos @('/Delete', '/F', '/TN', $nomeTarefa) -TimeoutSegundos 20
         }
         catch {
-            Write-Verbose "Falha ao excluir tarefa efêmera ${nomeTarefa}: $($_.Exception.Message)"
+            Write-Verbose "Failed to remove ephemeral task ${nomeTarefa}: $($_.Exception.Message)"
         }
         if (Test-Path -LiteralPath $pastaTemp) {
             try {
                 Remove-Item -LiteralPath $pastaTemp -Recurse -Force -ErrorAction Stop
             }
             catch {
-                Write-Verbose "Falha ao limpar diretório temporário ${pastaTemp}: $($_.Exception.Message)"
+                Write-Verbose "Failed to clean up temporary directory ${pastaTemp}: $($_.Exception.Message)"
             }
         }
     }
@@ -280,7 +280,7 @@ function Invoke-LimpezaChavesGamingServicesComoSystem {
     )
 
     $prov = Get-ProvedorSistema
-    # 1. Tentativa direta primeiro (evita elevação SYSTEM quando a ACL já permite)
+    # 1. Attempt direct removal first (avoids SYSTEM elevation when ACL permits)
     $chavesRestantes = @()
     foreach ($chave in $Chaves) {
         if (-not (& $prov.TestRegistroChaveExiste -Caminho $chave)) {
@@ -292,7 +292,7 @@ function Invoke-LimpezaChavesGamingServicesComoSystem {
         catch {
             $chavesRestantes += $chave
             Write-LogEstruturado -Nivel 'WARN' -Fase 'F3' -Etapa 'ReparoGamingServices' `
-                -Mensagem "Remoção direta de $chave bloqueada ($($_.Exception.Message)); escalando para contexto SYSTEM." `
+                -Mensagem "Direct removal of $chave was blocked ($($_.Exception.Message)); escalating to SYSTEM context." `
                 -HResult (Get-HResultDeErro -Erro $_)
         }
     }
@@ -303,10 +303,10 @@ function Invoke-LimpezaChavesGamingServicesComoSystem {
             ExitCode           = 0
             HResult            = ''
             ReinicioNecessario = $false
-            Detalhes           = 'Chaves GamingServices removidas diretamente ou já ausentes.'
+            Detalhes           = 'GamingServices keys removed directly or already absent.'
         }
     }
 
-    # 2. Escalonamento para NT AUTHORITY\SYSTEM via tarefa efêmera (lacuna 7.3)
+    # 2. Escalate to NT AUTHORITY\SYSTEM via ephemeral scheduled task (gap 7.3)
     return (& $prov.InvokeLimpezaSystemGamingServices -Chaves $chavesRestantes -TimeoutSegundos $TimeoutSegundos)
 }

@@ -1,10 +1,10 @@
 ﻿#Requires -Version 5.1
 <#
 .SYNOPSIS
-    Fase F1 — Camada UWP base (Store, Purchase App, App Installer + licença XML, Xbox Identity).
+    Phase F1 - Base UWP layer (Store, Purchase App, App Installer + license XML, Xbox Identity).
 .DESCRIPTION
     Decide o ramo por estado + build (ProvisionarLTSC vs ReparoConsumer vs JaSatisfeito),
-    suporta backends NativeFE3 (padrão) e StoreLtsc (Softhe/Store-LTSC v1.1.3 com mapeamento 7.1),
+    supports NativeFE3 (default) and StoreLtsc (Softhe/Store-LTSC v1.1.3 with 7.1 mapping) backends,
     aplica a emenda C3 em Microsoft.XboxIdentityProvider e verifica independentemente
     Get-AppxPackage -AllUsers, Get-AppxProvisionedPackage e winget --version.
 #>
@@ -46,7 +46,7 @@ function Invoke-FaseF1UwpBase {
                 }
             }
             if ($todosOk) {
-                return [pscustomobject]@{ Satisfeito = $true; Detalhes = 'Camada UWP base já presente e provisionada.' }
+                return [pscustomobject]@{ Satisfeito = $true; Detalhes = 'Base UWP layer already present and provisioned.' }
             }
             return [pscustomobject]@{
                 Satisfeito    = $false
@@ -66,9 +66,9 @@ function Invoke-FaseF1UwpBase {
         } -Verificar {
             $storeOk = (@(& $prov.GetAppxAllUsers -Nome 'Microsoft.WindowsStore' | Where-Object { $_.Status -eq 'Ok' -or [string]::IsNullOrWhiteSpace($_.Status) }).Count -gt 0)
             if (-not $storeOk) {
-                return [pscustomobject]@{ Satisfeito = $false; CodigoSaida = 7; Detalhes = 'Microsoft.WindowsStore não confirmada após execução do Store-LTSC.' }
+                return [pscustomobject]@{ Satisfeito = $false; CodigoSaida = 7; Detalhes = 'Microsoft.WindowsStore was not confirmed after Store-LTSC ran.' }
             }
-            return [pscustomobject]@{ Satisfeito = $true; Detalhes = 'Microsoft.WindowsStore confirmada após Store-LTSC.' }
+            return [pscustomobject]@{ Satisfeito = $true; Detalhes = 'Microsoft.WindowsStore confirmed after Store-LTSC.' }
         }
         $resultados.Add($rLtsc)
         if ($rLtsc.Status -eq 'Falha' -or $rLtsc.Status -eq 'ReinicioNecessario') {
@@ -76,7 +76,7 @@ function Invoke-FaseF1UwpBase {
         }
     }
     else {
-        # Backend nativo (NativeFE3): executa cada app de F1 em etapa atômica independente
+        # Native backend (NativeFE3): run each F1 app as an independent atomic step
         foreach ($pkg in $pacotesF1) {
             $rPkg = Invoke-Etapa -Fase 'F1' -Etapa ([string]$pkg.stepId) -DryRun:$dryRun -Detectar {
                 $allUsers = @(& $prov.GetAppxAllUsers -Nome ([string]$pkg.name))
@@ -84,13 +84,13 @@ function Invoke-FaseF1UwpBase {
                 $provs = @(& $prov.GetAppxProvisioned | Where-Object { $_.DisplayName -eq [string]$pkg.name })
                 $verAtual = if ($allUsers.Count -gt 0) { [string]$allUsers[0].Version } else { '' }
 
-                # C3: mesmo presente, Microsoft.XboxIdentityProvider em esquema legado 2017.* exige atualização para 12.*
+                # C3: even when present, legacy Microsoft.XboxIdentityProvider (2017.*) requires updating to 12.*
                 $ehLegadoXboxId = ($pkg.PSObject.Properties['allowForceUpdateFromAnyVersion'] -and [bool]$pkg.allowForceUpdateFromAnyVersion -and $verAtual -match '^2017\.')
                 if ($okUser.Count -gt 0 -and $provs.Count -gt 0 -and -not $ehLegadoXboxId) {
                     return [pscustomobject]@{
                         Satisfeito = $true
                         Versao     = $verAtual
-                        Detalhes   = "$($pkg.name) já registrado e provisionado (versão $verAtual)."
+                        Detalhes   = "$($pkg.name) already registered and provisioned (version $verAtual)."
                     }
                 }
 
@@ -98,7 +98,7 @@ function Invoke-FaseF1UwpBase {
                     "Atualizar esquema legado ($verAtual -> 12.*) de $($pkg.name) (emenda C3)"
                 }
                 elseif ($InfoSistema.RamoUwp -eq 'ReparoConsumer' -and $allUsers.Count -gt 0) {
-                    "Reparar/re-registrar $($pkg.name) (ramo consumer pós-debloat/regional en-001)"
+                    "Repair/re-register $($pkg.name) (consumer post-debloat/en-001 branch)"
                 }
                 else {
                     "Provisionar e registrar $($pkg.name) ($($pkg.productId))"
@@ -113,7 +113,7 @@ function Invoke-FaseF1UwpBase {
                 }
             } -Agir {
                 param($det)
-                # Ramo de reparo consumer: se já existe em disco e não é legado 2017.*, tenta re-registrar primeiro
+                # Consumer repair branch: if already on disk and not legacy 2017.*, try re-registering first
                 if ($InfoSistema.RamoUwp -eq 'ReparoConsumer' -and $det.Dados.PresenteEmDisco -and -not $det.Dados.EhLegadoXboxId) {
                     try {
                         & $prov.AddAppxPackage -RegisterByFamilyName -MainPackage ([string]$pkg.packageFamilyName) -ForceTargetApplicationShutdown
@@ -124,7 +124,7 @@ function Invoke-FaseF1UwpBase {
                                 Status      = 'Concluido'
                                 CodigoSaida = 0
                                 AcaoTomada  = "Re-registro local (RegisterByFamilyName) de $($pkg.name)"
-                                Detalhes    = 'Reparo local concluído sem necessidade de download.'
+                                Detalhes    = 'Local repair completed without downloading.'
                             }
                         }
                     }
@@ -171,32 +171,32 @@ function Invoke-FaseF1UwpBase {
 
                 if ($InfoSistema.EhSystem) {
                     if ($provs.Count -eq 0) {
-                        return [pscustomobject]@{ Satisfeito = $false; CodigoSaida = 7; Versao = $verDepois; Detalhes = "$($pkg.name) não confirmado como provisionado (modo SYSTEM)." }
+                        return [pscustomobject]@{ Satisfeito = $false; CodigoSaida = 7; Versao = $verDepois; Detalhes = "$($pkg.name) not confirmed as provisioned (SYSTEM mode)." }
                     }
                     return [pscustomobject]@{ Satisfeito = $true; Versao = $verDepois; Detalhes = "$($pkg.name) provisionado com sucesso (SYSTEM)." }
                 }
 
                 if ($okUser.Count -eq 0) {
-                    return [pscustomobject]@{ Satisfeito = $false; CodigoSaida = 7; Versao = $verDepois; Detalhes = "$($pkg.name) não encontrado registrado com Status Ok após instalação." }
+                    return [pscustomobject]@{ Satisfeito = $false; CodigoSaida = 7; Versao = $verDepois; Detalhes = "$($pkg.name) not found registered with Status Ok after installation." }
                 }
                 if ($provs.Count -eq 0) {
-                    return [pscustomobject]@{ Satisfeito = $true; Parcial = $true; Versao = $verDepois; Detalhes = "$($pkg.name) registrado para usuário atual, mas ausente no provisionamento para novos perfis." }
+                    return [pscustomobject]@{ Satisfeito = $true; Parcial = $true; Versao = $verDepois; Detalhes = "$($pkg.name) registered for current user, but not provisioned for new profiles." }
                 }
-                return [pscustomobject]@{ Satisfeito = $true; Versao = $verDepois; Detalhes = "$($pkg.name) registrado e provisionado (versão $verDepois)." }
+                return [pscustomobject]@{ Satisfeito = $true; Versao = $verDepois; Detalhes = "$($pkg.name) registered and provisioned (version $verDepois)." }
             }
 
             $resultados.Add($rPkg)
-            # Pré-requisito bloqueante: se a Store ou AppInstaller falhar fatalmente, interrompe F1
+            # Blocking prerequisite: abort F1 if Store or AppInstaller fails fatally
             if ($rPkg.Status -eq 'Falha') {
                 return [pscustomobject]@{ Resultados = $resultados.ToArray(); Abortar = $true }
             }
         }
     }
 
-    # F1.05 — Verificação independente de winget --version
+    # F1.05 - Independent winget --version verification
     $rWinget = Invoke-Etapa -Fase 'F1' -Etapa 'F1.05-VerificarWinget' -DryRun:$dryRun -Detectar {
         if ($InfoSistema.EhSystem) {
-            return [pscustomobject]@{ Satisfeito = $true; Detalhes = 'Execução como SYSTEM: alias winget não existe para SYSTEM; verificação adiada para logon de usuário.' }
+            return [pscustomobject]@{ Satisfeito = $true; Detalhes = 'Running as SYSTEM: winget alias does not exist for SYSTEM; check deferred to user logon.' }
         }
         $chk = & $prov.InvokeComandoExterno -Arquivo 'winget.exe' -Argumentos @('--version') -TimeoutSegundos 30
         if ($chk.ExitCode -eq 0 -and -not [string]::IsNullOrWhiteSpace($chk.StdOut)) {
@@ -209,9 +209,9 @@ function Invoke-FaseF1UwpBase {
         }
         if ($InfoSistema.SessionId -eq 0 -and $chk.StdErr -match '1920') {
             Write-LogEstruturado -Nivel 'WARN' -Fase 'F1' -Etapa 'F1.05-VerificarWinget' `
-                -Mensagem 'Alias do winget inacessível em Session 0 (Win32 1920); verifique após logon interativo.' `
+                -Mensagem 'winget alias inaccessible in Session 0 (Win32 1920); verify after interactive logon.' `
                 -Dados @{ UpstreamExitCode = $chk.ExitCode }
-            return [pscustomobject]@{ Satisfeito = $true; Detalhes = 'Session 0: alias winget indisponível (Win32 1920).' }
+            return [pscustomobject]@{ Satisfeito = $true; Detalhes = 'Session 0: winget alias unavailable (Win32 1920).' }
         }
         return [pscustomobject]@{
             Satisfeito  = $false

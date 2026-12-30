@@ -1,10 +1,10 @@
 ﻿#Requires -Version 5.1
 <#
 .SYNOPSIS
-    Provedor de operações do sistema operacional Windows (injetável para testes unitários).
+    Windows OS operations provider (injectable for isolated unit tests).
 .DESCRIPTION
-    Isola toda chamada a Registro, AppX, DISM, Serviços, Tarefas Agendadas, Event Log,
-    Authenticode e rede para permitir testes isolados multiplataforma mantendo execução
+    Isolates all calls to Registry, AppX, DISM, Services, Scheduled Tasks, Event Log,
+    Authenticode, and network to enable cross-platform unit tests while keeping
     nativa em Windows PowerShell 5.1.
 #>
 
@@ -28,7 +28,7 @@ function Split-CaminhoRegistro {
             SubKey = $Matches[2]
         }
     }
-    throw "Hive de registro não suportada: $Caminho"
+    throw "Unsupported registry hive: $Caminho"
 }
 
 function Convert-VersaoSegura {
@@ -50,7 +50,7 @@ function Convert-VersaoSegura {
 
 function Enable-TlsSeguro {
     try {
-        # Bitwise OR com TLS 1.2 (3072) e tentativa segura de TLS 1.3 (12288) em builds compatíveis
+        # Bitwise OR with TLS 1.2 (3072) and safe attempt for TLS 1.3 (12288) on supported builds
         $protocolo = [System.Net.ServicePointManager]::SecurityProtocol -bor 3072
         if ([Enum]::IsDefined([System.Net.SecurityProtocolType], 12288)) {
             $protocolo = $protocolo -bor 12288
@@ -58,7 +58,7 @@ function Enable-TlsSeguro {
         [System.Net.ServicePointManager]::SecurityProtocol = $protocolo
     }
     catch {
-        Write-Verbose "Não foi possível ajustar SecurityProtocol TLS: $($_.Exception.Message)"
+        Write-Verbose "Unable to adjust TLS SecurityProtocol: $($_.Exception.Message)"
     }
 }
 
@@ -144,7 +144,7 @@ function New-ProvedorSistemaPadrao {
                 }
             }
             catch {
-                Write-Verbose "Fallback para variáveis de ambiente em GetUsuarioAtual: $($_.Exception.Message)"
+                Write-Verbose "Falling back to environment variables in GetUsuarioAtual: $($_.Exception.Message)"
             }
             $dom = if ($env:USERDOMAIN) { $env:USERDOMAIN } else { 'LOCAL' }
             $usr = if ($env:USERNAME) { $env:USERNAME } elseif ($env:USER) { $env:USER } else { 'unknown' }
@@ -180,7 +180,7 @@ function New-ProvedorSistemaPadrao {
                 return [bool]$cs.PartOfDomain
             }
             catch {
-                Write-Verbose "Não foi possível consultar associação de domínio: $($_.Exception.Message)"
+                Write-Verbose "Unable to query domain membership: $($_.Exception.Message)"
                 return $false
             }
         }
@@ -230,7 +230,7 @@ function New-ProvedorSistemaPadrao {
             $partes = Split-CaminhoRegistro -Caminho $Caminho
             $chave = $partes.Hive.CreateSubKey($partes.SubKey, [Microsoft.Win32.RegistryKeyPermissionCheck]::ReadWriteSubTree)
             if (-not $chave) {
-                throw "Não foi possível abrir/criar chave de registro: $Caminho"
+                throw "Unable to open or create registry key: $Caminho"
             }
             try {
                 $kind = [Microsoft.Win32.RegistryValueKind]::$Tipo
@@ -249,7 +249,7 @@ function New-ProvedorSistemaPadrao {
 
         GetServicoStatus = {
             param([string]$Nome)
-            # Lê Start direto do registro pois serviços protegidos (ex.: ClipSVC) nem sempre aparecem em Get-Service
+            # Read Start directly from the registry because protected services (e.g., ClipSVC) may not appear in Get-Service
             $startVal = $null
             $partes = Split-CaminhoRegistro -Caminho "HKLM:\SYSTEM\CurrentControlSet\Services\$Nome"
             $chave = $partes.Hive.OpenSubKey($partes.SubKey, $false)
@@ -302,12 +302,12 @@ function New-ProvedorSistemaPadrao {
                 return [pscustomobject]@{
                     AplicavelAgora = $true
                     ViaRegistro    = $false
-                    Mensagem       = "Serviço $Nome configurado para Manual via SCM."
+                    Mensagem       = "Service $Nome configured to Manual via SCM."
                 }
             }
             catch {
-                # AppXSvc, ClipSVC e DoSvc recusam alteração via SCM mesmo para Administradores;
-                # escreve no registro (Start=3) para aplicação após reinício.
+                # AppXSvc, ClipSVC, and DoSvc refuse SCM changes even for Administrators;
+                # write Start=3 in the registry so it takes effect after reboot.
                 $chave = [Microsoft.Win32.Registry]::LocalMachine.OpenSubKey("SYSTEM\CurrentControlSet\Services\$Nome", $true)
                 if (-not $chave) {
                     throw
@@ -321,7 +321,7 @@ function New-ProvedorSistemaPadrao {
                 return [pscustomobject]@{
                     AplicavelAgora = $false
                     ViaRegistro    = $true
-                    Mensagem       = "SCM recusou alteração em $Nome; valor Start=3 gravado no registro (efeito após reinício)."
+                    Mensagem       = "SCM denied change to $Nome; Start=3 written to registry (effective after reboot)."
                 }
             }
         }
@@ -550,7 +550,7 @@ function New-ProvedorSistemaPadrao {
                 }
                 $statusCode = [int]$resp.StatusCode
                 if ($statusCode -eq 407) {
-                    return [pscustomobject]@{ Alcancavel = $false; StatusCode = 407; Erro = 'Proxy exige autenticação (HTTP 407).' }
+                    return [pscustomobject]@{ Alcancavel = $false; StatusCode = 407; Erro = 'Proxy requires authentication (HTTP 407).' }
                 }
                 return [pscustomobject]@{ Alcancavel = $true; StatusCode = $statusCode; Erro = $null }
             }
@@ -598,7 +598,7 @@ function New-ProvedorSistemaPadrao {
                 ExitCode      = if ($restart) { 3010 } else { 0 }
                 HResult       = if ($restart) { '0x00000BC2' } else { '0x00000000' }
                 RestartNeeded = $restart
-                Mensagem      = if ($restart) { 'Recurso habilitado; reinício requerido (3010).' } else { 'Recurso habilitado com sucesso.' }
+                Mensagem      = if ($restart) { 'Feature enabled; reboot required (3010).' } else { 'Feature enabled successfully.' }
             }
         }
 
@@ -626,7 +626,7 @@ function New-ProvedorSistemaPadrao {
                 ExitCode      = if ($restart) { 3010 } else { 0 }
                 HResult       = if ($restart) { '0x00000BC2' } else { '0x00000000' }
                 RestartNeeded = $restart
-                Mensagem      = if ($restart) { 'Capability adicionada; reinício requerido (3010).' } else { 'Capability adicionada com sucesso.' }
+                Mensagem      = if ($restart) { 'Capability added; reboot required (3010).' } else { 'Capability added successfully.' }
             }
         }
 
@@ -760,7 +760,7 @@ function New-ProvedorSistemaPadrao {
                 })
             }
             catch {
-                # Se não houver eventos correspondentes no período, Get-WinEvent lança "No events were found"
+                # When no matching events exist in the window, Get-WinEvent throws "No events were found"
                 if ($_.Exception.Message -match 'No events were found|Nenhum evento') {
                     return @()
                 }
@@ -830,7 +830,7 @@ function New-ProvedorSistemaPadrao {
         }
 
         InvokeReinicioSistema = {
-            param([int]$AtrasoSegundos = 15, [string]$Motivo = 'Bootstrap LTSC: gate de reinício programado.')
+            param([int]$AtrasoSegundos = 15, [string]$Motivo = 'LTSC Bootstrap: scheduled reboot gate.')
             $null = Invoke-ComandoInterno -Arquivo 'shutdown.exe' -Argumentos @('/r', '/t', [string]$AtrasoSegundos, '/c', $Motivo) -TimeoutSegundos 30
         }
 
@@ -902,12 +902,12 @@ function Invoke-ComandoInterno {
             $proc.Kill()
         }
         catch {
-            Write-Verbose "Falha ao encerrar processo após timeout: $($_.Exception.Message)"
+            Write-Verbose "Failed to terminate process after timeout: $($_.Exception.Message)"
         }
         return [pscustomobject]@{
             ExitCode = -1
             StdOut   = ''
-            StdErr   = "Timeout após ${TimeoutSegundos}s executando $Arquivo."
+            StdErr   = "Timeout after ${TimeoutSegundos}s executing $Arquivo."
         }
     }
 

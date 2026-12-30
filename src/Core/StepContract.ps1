@@ -1,16 +1,16 @@
 ﻿#Requires -Version 5.1
 <#
 .SYNOPSIS
-    Contrato atômico de etapa: detectar -> agir -> verificar -> registrar.
+    Atomic step contract: detect -> act -> verify -> log.
 .DESCRIPTION
-    Garante idempotência, isolamento total de exceções, suporte a -DryRun sem efeito colateral,
-    verificação independente do exit code do instalador e extração de HRESULT invariante ao idioma.
+    Enforces idempotency, complete exception isolation, side-effect-free -DryRun support,
+    independent post-action verification, and locale-invariant HRESULT extraction.
 #>
 
 function Get-HResultDeErro {
     <#
     .SYNOPSIS
-        Extrai o primeiro código hexadecimal 0xXXXXXXXX da cadeia de exceção (invariante ao idioma).
+        Extracts the first hexadecimal 0xXXXXXXXX code from an exception chain (locale-invariant).
     #>
     [CmdletBinding()]
     param(
@@ -26,7 +26,7 @@ function Get-HResultDeErro {
     $exc = $null
     if ($Erro -is [System.Management.Automation.ErrorRecord]) {
         $exc = $Erro.Exception
-        # Verifica também o ErrorDetails.Message (comum em cmdlets AppX)
+        # Also inspect ErrorDetails.Message (common in AppX cmdlets)
         if ($Erro.ErrorDetails -and $Erro.ErrorDetails.Message -match '0x[0-9A-Fa-f]{8}') {
             return ('0x' + $Matches[0].Substring(2).ToUpperInvariant())
         }
@@ -42,7 +42,7 @@ function Get-HResultDeErro {
         return ''
     }
 
-    # Prioriza o HRESULT presente no texto da mensagem (ex.: "HRESULT: 0x80073CF9")
+    # Prefer explicit HRESULT embedded in message text (e.g. "HRESULT: 0x80073CF9")
     $atual = $exc
     while ($null -ne $atual) {
         $msg = [string]$atual.Message
@@ -52,7 +52,7 @@ function Get-HResultDeErro {
         $atual = $atual.InnerException
     }
 
-    # Fallback para o HResult nativo da exceção
+    # Fallback to native exception HResult property
     $atual = $exc
     while ($null -ne $atual) {
         if ($atual.HResult -ne 0) {
@@ -134,9 +134,9 @@ function Set-FiltroEtapas {
 function Invoke-Etapa {
     <#
     .SYNOPSIS
-        Executa uma etapa atômica segundo o contrato detectar -> agir -> verificar -> registrar.
+        Executes an atomic step using the detect -> act -> verify -> log contract.
     .DESCRIPTION
-        Nunca lança exceção para fora da etapa. Retorna sempre um objeto padronizado de resultado.
+        Never throws outside the step; always returns a standardized result object.
     #>
     [CmdletBinding()]
     param(
@@ -165,11 +165,11 @@ function Invoke-Etapa {
     if ($Fase -ne 'F0') {
         if ($script:FiltroSkipEtapas.Count -gt 0 -and ($script:FiltroSkipEtapas -contains $Etapa -or $script:FiltroSkipEtapas -contains $Fase)) {
             return New-ResultadoEtapa -Fase $Fase -Etapa $Etapa -Status 'JaSatisfeito' -CodigoSaida 1 `
-                -AcaoTomada 'Ignorada via -Skip' -Detalhes "Etapa ignorada pelo parâmetro -Skip."
+                -AcaoTomada 'Skipped via -Skip' -Detalhes 'Step skipped by -Skip parameter.'
         }
         if ($script:FiltroOnlyEtapas.Count -gt 0 -and -not ($script:FiltroOnlyEtapas -contains $Etapa -or $script:FiltroOnlyEtapas -contains $Fase)) {
             return New-ResultadoEtapa -Fase $Fase -Etapa $Etapa -Status 'JaSatisfeito' -CodigoSaida 1 `
-                -AcaoTomada 'Ignorada via -Only' -Detalhes "Etapa fora do escopo do parâmetro -Only."
+                -AcaoTomada 'Skipped via -Only' -Detalhes 'Step is outside the scope of -Only parameter.'
         }
     }
 
@@ -184,10 +184,10 @@ function Invoke-Etapa {
     $codigoSaida = 7
 
     try {
-        # 1. DETECTAR
+        # 1. DETECT
         $det = & $Detectar
         if ($null -eq $det) {
-            throw "O bloco Detectar da etapa '$Etapa' retornou nulo."
+            throw "Detect block for step '$Etapa' returned null."
         }
         if ($det.PSObject.Properties['Versao']) { $versaoAntes = [string]$det.Versao }
         if ($det.PSObject.Properties['Detalhes']) { $detalhes = [string]$det.Detalhes }
@@ -197,17 +197,17 @@ function Invoke-Etapa {
             $status = 'Falha'
             $codigoSaida = if ($det.PSObject.Properties['CodigoSaida']) { [int]$det.CodigoSaida } else { 7 }
             $hresult = if ($det.PSObject.Properties['HResult']) { [string]$det.HResult } else { '' }
-            $acaoTomada = 'Abortado na detecção'
+            $acaoTomada = 'Aborted during detection'
         }
         elseif ([bool]$det.Satisfeito) {
             $status = 'JaSatisfeito'
             $codigoSaida = 1
             $versaoDepois = $versaoAntes
-            $acaoTomada = 'Nenhuma (estado já satisfeito)'
-            if (-not $detalhes) { $detalhes = 'Condição já atendida antes da ação.' }
+            $acaoTomada = 'None (already satisfied)'
+            if (-not $detalhes) { $detalhes = 'Condition was already met before action.' }
         }
         elseif ($DryRun) {
-            # Simulação sem nenhum efeito colateral
+            # Dry run simulation with zero side effects
             $status = 'SimuladoDryRun'
             $codigoSaida = 0
             $versaoDepois = $versaoAntes
@@ -218,13 +218,13 @@ function Invoke-Etapa {
                 $DescricaoAcao
             }
             else {
-                "Executar $Etapa"
+                "Execute $Etapa"
             }
             $acaoTomada = "DryRun: $acaoPlanejada"
-            if (-not $detalhes) { $detalhes = 'Simulação concluída sem alterações no sistema.' }
+            if (-not $detalhes) { $detalhes = 'Simulation completed with no system changes.' }
         }
         else {
-            # 2. AGIR
+            # 2. ACT
             $resAcao = & $Agir $det
             if ($null -ne $resAcao) {
                 if ($resAcao.PSObject.Properties['AcaoTomada']) { $acaoTomada = [string]$resAcao.AcaoTomada }
@@ -249,7 +249,7 @@ function Invoke-Etapa {
                 $versaoDepois = $versaoAntes
             }
             elseif ($statusAcao -eq 'ParcialAviso') {
-                # 3. VERIFICAR mesmo em aviso parcial para registrar estado real
+                # 3. VERIFY even on partial warning to record actual state
                 $ver = & $Verificar $det $resAcao
                 if ($ver -and $ver.PSObject.Properties['Versao']) { $versaoDepois = [string]$ver.Versao }
                 if ($ver -and $ver.PSObject.Properties['Detalhes'] -and $ver.Detalhes) {
@@ -262,10 +262,10 @@ function Invoke-Etapa {
                 $codigoSaida = if ($codigoAcao -eq 10 -or $codigoAcao -eq 0) { 10 } else { $codigoAcao }
             }
             else {
-                # 3. VERIFICAR (independente da ação; não confia no exit do instalador)
+                # 3. VERIFY (independent of installer exit code)
                 $ver = & $Verificar $det $resAcao
                 if ($null -eq $ver) {
-                    throw "O bloco Verificar da etapa '$Etapa' retornou nulo."
+                    throw "Verify block for step '$Etapa' returned null."
                 }
                 if ($ver.PSObject.Properties['Versao']) { $versaoDepois = [string]$ver.Versao }
                 if ($ver.PSObject.Properties['HResult'] -and $ver.HResult) { $hresult = [string]$ver.HResult }
@@ -287,7 +287,7 @@ function Invoke-Etapa {
                 else {
                     $status = 'Falha'
                     $codigoSaida = if ($ver.PSObject.Properties['CodigoSaida'] -and [int]$ver.CodigoSaida -gt 0) { [int]$ver.CodigoSaida } else { 7 }
-                    $detalhes = if ($ver.PSObject.Properties['Detalhes'] -and $ver.Detalhes) { [string]$ver.Detalhes } else { 'Verificação independente pós-ação falhou.' }
+                    $detalhes = if ($ver.PSObject.Properties['Detalhes'] -and $ver.Detalhes) { [string]$ver.Detalhes } else { 'Independent post-action verification failed.' }
                 }
             }
         }
@@ -298,15 +298,15 @@ function Invoke-Etapa {
         if ($codigoSaida -eq 0 -or $codigoSaida -eq 1) {
             $codigoSaida = 7
         }
-        $detalhes = "Exceção isolada na etapa '$Etapa': $($_.Exception.Message)"
-        if (-not $acaoTomada) { $acaoTomada = 'Interrompido por exceção' }
+        $detalhes = "Isolated exception in step '$Etapa': $($_.Exception.Message)"
+        if (-not $acaoTomada) { $acaoTomada = 'Interrupted by exception' }
         $versaoDepois = $versaoAntes
     }
     finally {
         $sw.Stop()
     }
 
-    # 4. REGISTRAR
+    # 4. LOG
     $resultado = New-ResultadoEtapa `
         -Fase $Fase `
         -Etapa $Etapa `
@@ -330,7 +330,7 @@ function Invoke-Etapa {
     }
 
     Write-LogEstruturado -Nivel $nivelLog -Fase $Fase -Etapa $Etapa `
-        -Mensagem ("{0} | Ação: {1} | {2}" -f $status, $acaoTomada, $detalhes) `
+        -Mensagem ("{0} | Action: {1} | {2}" -f $status, $acaoTomada, $detalhes) `
         -HResult $hresult `
         -Dados @{
             Status       = $status

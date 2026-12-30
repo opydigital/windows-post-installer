@@ -1,11 +1,11 @@
 ﻿#Requires -Version 5.1
 <#
 .SYNOPSIS
-    Detecção de sistema operacional via Registro (nunca por nome comercial/Caption).
+    Operating system detection via the Windows Registry (never by marketing name/Caption).
 .DESCRIPTION
-    Lê exclusivamente HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion e avalia o
-    estado real da camada UWP (Microsoft.WindowsStore em -AllUsers e provisionamento),
-    determinando o ramo operacional por estado + build.
+    Reads exclusively from HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion and checks
+    the real state of the UWP layer (Microsoft.WindowsStore in -AllUsers and provisioning),
+    selecting the operational branch by state + build.
 #>
 
 function Get-InfoSistema {
@@ -36,21 +36,21 @@ function Get-InfoSistema {
     $buildMin = [int]$Manifesto.systemRules.minimumSupportedBuild
     $buildSuportado = ($currentBuild -ge $buildMin) -and (@($Manifesto.systemRules.unsupportedBuilds) -notcontains $currentBuild)
 
-    # Verifica estado real da Store (eixo de decisão = estado + build)
+    # Check actual Store state (decision axis = state + build)
     $storeAllUsers = @()
     $storeProvisioned = @()
     try {
         $storeAllUsers = @(& $prov.GetAppxAllUsers -Nome 'Microsoft.WindowsStore')
     }
     catch {
-        Write-Verbose "Falha ao consultar GetAppxAllUsers para Microsoft.WindowsStore: $($_.Exception.Message)"
+        Write-Verbose "Failed to query GetAppxAllUsers for Microsoft.WindowsStore: $($_.Exception.Message)"
     }
     try {
         $todosProv = @(& $prov.GetAppxProvisioned)
         $storeProvisioned = @($todosProv | Where-Object { $_.DisplayName -like '*WindowsStore*' })
     }
     catch {
-        Write-Verbose "Falha ao consultar GetAppxProvisioned para WindowsStore: $($_.Exception.Message)"
+        Write-Verbose "Failed to query GetAppxProvisioned for WindowsStore: $($_.Exception.Message)"
     }
 
     $storeRegistradaOk = (@($storeAllUsers | Where-Object { $_.Status -eq 'Ok' -or [string]::IsNullOrWhiteSpace($_.Status) }).Count -gt 0)
@@ -68,7 +68,7 @@ function Get-InfoSistema {
         $ramoUwp = 'ProvisionarLTSC'
     }
     else {
-        # Consumer (19045 / 22631+): pós-debloat, política ou regional "Inglês (Mundo)" (en-001)
+        # Consumer editions (19045 / 22631+): post-debloat, policy block, or en-001 regional install
         $ramoUwp = 'ReparoConsumer'
     }
 

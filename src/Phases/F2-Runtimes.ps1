@@ -1,18 +1,18 @@
 ﻿#Requires -Version 5.1
 <#
 .SYNOPSIS
-    Fase F2 — Runtimes de sistema (executada antes do Xbox para isolar o reinício da edição N).
+    Phase F2 - System runtimes (runs before Xbox to isolate the N-edition reboot gate).
 .DESCRIPTION
-    Inclui VC++ AIO (v0.107.0, /aiV /gm2 padrão ou /ai /gm2 com -IncludeLegacyRuntimes,
-    exceção sha256-only registrada para F5), NetFx3 (com tratamento nominal de HRESULTs 7.8),
+    Includes VC++ AIO (v0.107.0, /aiV /gm2 default or /ai /gm2 with -IncludeLegacyRuntimes,
+    sha256-only exception recorded for F5), NetFx3 (with explicit 7.8 HRESULT handling),
     .NET Framework 4.8.x (verificar apenas), .NET Desktop Runtime 10 LTS (sob demanda, pino A3),
-    DirectX Jun2010 offline (7 DLLs legadas) e Media Feature Pack em edição N (gate de reinício).
+    DirectX Jun2010 offline (7 legacy DLLs), and Media Feature Pack on N editions (reboot gate).
 #>
 
 function ConvertFrom-DismErro {
     <#
     .SYNOPSIS
-        Mapeia códigos e HRESULTs de DISM da lacuna 7.8 para ação e código de saída.
+        Maps DISM codes and HRESULTs from gap 7.8 to actions and exit codes.
     #>
     [CmdletBinding()]
     param(
@@ -32,22 +32,22 @@ function ConvertFrom-DismErro {
     }
 
     if ($ExitCode -eq 3010 -or $hrNorm -eq '0x00000BC2') {
-        return [pscustomobject]@{ Status = 'ReinicioNecessario'; CodigoSaida = 9; HResult = '0x00000BC2'; Motivo = 'DISM concluiu com reinício obrigatório (3010).' }
+        return [pscustomobject]@{ Status = 'ReinicioNecessario'; CodigoSaida = 9; HResult = '0x00000BC2'; Motivo = 'DISM completed with mandatory reboot (3010).' }
     }
     if ($hrNorm -eq '0x800F0954') {
-        return [pscustomobject]@{ Status = 'Falha'; CodigoSaida = 6; HResult = '0x800F0954'; Motivo = 'Política WSUS (UseWUServer=1) impede download de FoD/NetFx3 (0x800F0954).' }
+        return [pscustomobject]@{ Status = 'Falha'; CodigoSaida = 6; HResult = '0x800F0954'; Motivo = 'WSUS policy (UseWUServer=1) blocks FoD/NetFx3 download (0x800F0954).' }
     }
     if ($hrNorm -eq '0x800F081F') {
-        return [pscustomobject]@{ Status = 'Falha'; CodigoSaida = 8; HResult = '0x800F081F'; Motivo = 'Fonte (sxs/FoD) não encontrada ou incompatível com o build instalado (0x800F081F).' }
+        return [pscustomobject]@{ Status = 'Falha'; CodigoSaida = 8; HResult = '0x800F081F'; Motivo = 'Source (sxs/FoD) not found or incompatible with installed build (0x800F081F).' }
     }
     if ($hrNorm -eq '0x800F0906') {
         return [pscustomobject]@{ Status = 'Falha'; CodigoSaida = 4; HResult = '0x800F0906'; Motivo = 'Falha de rede ao baixar fonte via Windows Update (0x800F0906).' }
     }
     if ($hrNorm -eq '0x80070422') {
-        return [pscustomobject]@{ Status = 'Falha'; CodigoSaida = 6; HResult = '0x80070422'; Motivo = 'Serviço Windows Update (wuauserv) desativado (0x80070422).' }
+        return [pscustomobject]@{ Status = 'Falha'; CodigoSaida = 6; HResult = '0x80070422'; Motivo = 'Windows Update service (wuauserv) is disabled (0x80070422).' }
     }
     if ($ExitCode -eq 0) {
-        return [pscustomobject]@{ Status = 'Concluido'; CodigoSaida = 0; HResult = '0x00000000'; Motivo = 'DISM concluído sem erros.' }
+        return [pscustomobject]@{ Status = 'Concluido'; CodigoSaida = 0; HResult = '0x00000000'; Motivo = 'DISM completed with no errors.' }
     }
 
     return [pscustomobject]@{
@@ -81,7 +81,7 @@ function Invoke-FaseF2Runtimes {
     $source = [string]$Opcoes.Source
     $tempDir = [System.IO.Path]::Combine((& $prov.GetTempPath), 'WPI-Runtimes')
 
-    # F2.01 — VC++ AIO (abbodi1406/vcredist v0.107.0, exceção sha256-only aprovada)
+    # F2.01 - VC++ AIO (abbodi1406/vcredist v0.107.0, approved sha256-only exception)
     $rVc = Invoke-Etapa -Fase 'F2' -Etapa 'F2.01-VCRedistAIO' -DryRun:$dryRun -Detectar {
         $vcMeta = $Manifesto.runtimes.vcredist
         $minVer = [System.Version]$vcMeta.minV14Version
@@ -106,14 +106,14 @@ function Invoke-FaseF2Runtimes {
             return [pscustomobject]@{
                 Satisfeito = $true
                 Versao     = $verStr
-                Detalhes   = "VC++ v14 já instalado em versão $verStr (>= $($vcMeta.minV14Version))."
+                Detalhes   = "VC++ v14 already installed at version $verStr (>= $($vcMeta.minV14Version))."
             }
         }
 
         return [pscustomobject]@{
             Satisfeito    = $false
             Versao        = $verStr
-            AcaoPlanejada = "Instalar VC++ AIO $($vcMeta.version) ($($InfoSistema.Arquitetura)) com switches '$switchesAlvo' (política sha256-only)"
+            AcaoPlanejada = "Install VC++ AIO $($vcMeta.version) ($($InfoSistema.Arquitetura)) with switches '$switchesAlvo' (sha256-only policy)"
             Detalhes      = "Switches selecionados: $switchesAlvo | IncludeLegacyRuntimes=$([bool]$Opcoes.IncludeLegacyRuntimes)."
             Dados         = @{ Switches = $switchesAlvo }
         }
@@ -122,7 +122,7 @@ function Invoke-FaseF2Runtimes {
         $vcMeta = $Manifesto.runtimes.vcredist
         $art = $vcMeta.artifacts.($InfoSistema.Arquitetura)
         if (-not $art) {
-            return [pscustomobject]@{ Status = 'Falha'; CodigoSaida = 2; Detalhes = "Artefato VC++ AIO não disponível para arquitetura $($InfoSistema.Arquitetura)." }
+            return [pscustomobject]@{ Status = 'Falha'; CodigoSaida = 2; Detalhes = "VC++ AIO artifact unavailable for architecture $($InfoSistema.Arquitetura)." }
         }
 
         $exePath = ''
@@ -152,7 +152,7 @@ function Invoke-FaseF2Runtimes {
             $exePath = $dl.Caminho
         }
 
-        # Registra exceção sha256-only com destaque para o relatório F5
+        # Record sha256-only exception prominently for the F5 report
         Add-ExcecaoAssinaturaEstado -Estado $Estado `
             -Artefato ([string]$art.fileName) `
             -Versao ([string]$vcMeta.version) `
@@ -171,7 +171,7 @@ function Invoke-FaseF2Runtimes {
                 Status      = 'ReinicioNecessario'
                 CodigoSaida = 9
                 AcaoTomada  = "VC++ AIO $($det.Dados.Switches)"
-                Detalhes    = "VC++ AIO retornou 3010 (reinício pendente)."
+                Detalhes    = "VC++ AIO returned 3010 (reboot pending)."
                 Dados       = @{ UpstreamExitCode = 3010; SwitchesObservados = $det.Dados.Switches }
             }
         }
@@ -189,7 +189,7 @@ function Invoke-FaseF2Runtimes {
             Status      = 'Concluido'
             CodigoSaida = 0
             AcaoTomada  = "VC++ AIO $($vcMeta.version) ($($det.Dados.Switches))"
-            Detalhes    = 'Execução concluída; aguardando verificação independente no registro.'
+            Detalhes    = 'Execution finished; awaiting independent registry verification.'
             Dados       = @{ UpstreamExitCode = $exec.ExitCode; SwitchesObservados = $det.Dados.Switches }
         }
     } -Verificar {
@@ -210,7 +210,7 @@ function Invoke-FaseF2Runtimes {
                 Satisfeito  = $false
                 CodigoSaida = 7
                 Versao      = $verStr
-                Detalhes    = "Divergência na verificação pós-instalação do SFX VC++: versão encontrada '$verStr' < '$($vcMeta.minV14Version)' (switches=$($det.Dados.Switches))."
+                Detalhes    = "Post-install verification mismatch for VC++ SFX: found version '$verStr' < '$($vcMeta.minV14Version)' (switches=$($det.Dados.Switches))."
             }
         }
         return [pscustomobject]@{
@@ -228,7 +228,7 @@ function Invoke-FaseF2Runtimes {
     $rNet3 = Invoke-Etapa -Fase 'F2' -Etapa 'F2.02-NetFx3' -DryRun:$dryRun -Detectar {
         $feat = & $prov.GetOptionalFeature -FeatureName ([string]$Manifesto.runtimes.netFx3.featureName)
         if ($feat.State -eq 'Enabled') {
-            return [pscustomobject]@{ Satisfeito = $true; Versao = 'Enabled'; Detalhes = 'NetFx3 já está habilitado.' }
+            return [pscustomobject]@{ Satisfeito = $true; Versao = 'Enabled'; Detalhes = 'NetFx3 is already enabled.' }
         }
         return [pscustomobject]@{
             Satisfeito    = $false
@@ -293,7 +293,7 @@ function Invoke-FaseF2Runtimes {
             ErroFatal   = $true
             CodigoSaida = 2
             Versao      = "Release $release"
-            Detalhes    = ".NET Framework 4.8 ou superior não detectado (Release=$release < $($meta.minRelease48)). Etapa é apenas de verificação."
+            Detalhes    = ".NET Framework 4.8 or later not detected (Release=$release < $($meta.minRelease48)). This step is verification-only."
         }
     } -Agir {
         return [pscustomobject]@{ Status = 'Concluido' }
@@ -305,27 +305,27 @@ function Invoke-FaseF2Runtimes {
         return [pscustomobject]@{ Resultados = $resultados.ToArray(); Abortar = $true }
     }
 
-    # F2.04 — .NET Desktop Runtime 10 LTS (sob demanda apenas, pino A3 sem resolução dinâmica)
+    # F2.04 - .NET Desktop Runtime 10 LTS (on-demand only, pinned A3 with no dynamic resolution)
     $rDotNet10 = Invoke-Etapa -Fase 'F2' -Etapa 'F2.04-DotNetDesktop10' -DryRun:$dryRun -Detectar {
         if (-not [bool]$Opcoes.InstallDotNetDesktop) {
-            return [pscustomobject]@{ Satisfeito = $true; Detalhes = 'Sob demanda: ignorado (use -InstallDotNetDesktop para instalar a versão pinada do manifesto).' }
+            return [pscustomobject]@{ Satisfeito = $true; Detalhes = 'On-demand: skipped (use -InstallDotNetDesktop to install the pinned manifest version).' }
         }
         $metaDn = $Manifesto.runtimes.dotnetDesktop10
         $chaveDn = "HKLM:\SOFTWARE\dotnet\Setup\InstalledVersions\$($InfoSistema.Arquitetura)\sharedfx\Microsoft.WindowsDesktop.App"
         $valDn = & $prov.GetRegistroValor -Caminho $chaveDn -Nome ([string]$metaDn.version)
         if ($null -ne $valDn -and $valDn.Existe) {
-            return [pscustomobject]@{ Satisfeito = $true; Versao = [string]$metaDn.version; Detalhes = ".NET Desktop Runtime $($metaDn.version) já instalado." }
+            return [pscustomobject]@{ Satisfeito = $true; Versao = [string]$metaDn.version; Detalhes = ".NET Desktop Runtime $($metaDn.version) already installed." }
         }
         return [pscustomobject]@{
             Satisfeito    = $false
             AcaoPlanejada = "Instalar .NET Desktop Runtime $($metaDn.version) ($($InfoSistema.Arquitetura)) fixado no manifesto (A3)"
-            Detalhes      = 'Resolução dinâmica proibida (rotação mensal via bump de manifesto).'
+            Detalhes      = 'Dynamic resolution prohibited (monthly rotation via manifest bump only).'
         }
     } -Agir {
         $metaDn = $Manifesto.runtimes.dotnetDesktop10
         $artDn = $metaDn.artifacts.($InfoSistema.Arquitetura)
         if (-not $artDn) {
-            return [pscustomobject]@{ Status = 'Falha'; CodigoSaida = 2; Detalhes = ".NET Desktop Runtime 10 não disponível para $($InfoSistema.Arquitetura)." }
+            return [pscustomobject]@{ Status = 'Falha'; CodigoSaida = 2; Detalhes = ".NET Desktop Runtime 10 unavailable for $($InfoSistema.Arquitetura)." }
         }
         $exeDn = ''
         if ($offline) {
@@ -357,7 +357,7 @@ function Invoke-FaseF2Runtimes {
         $swLista = ([string]$metaDn.switches -split '\s+' | Where-Object { $_ })
         $exec = & $prov.InvokeComandoExterno -Arquivo $exeDn -Argumentos $swLista -TimeoutSegundos 600
         if ($exec.ExitCode -eq 3010) {
-            return [pscustomobject]@{ Status = 'ReinicioNecessario'; CodigoSaida = 9; Detalhes = '.NET Desktop Runtime 10 requer reinício (3010).'; Dados = @{ UpstreamExitCode = 3010 } }
+            return [pscustomobject]@{ Status = 'ReinicioNecessario'; CodigoSaida = 9; Detalhes = '.NET Desktop Runtime 10 requires reboot (3010).'; Dados = @{ UpstreamExitCode = 3010 } }
         }
         if ($exec.ExitCode -ne 0) {
             return [pscustomobject]@{ Status = 'Falha'; CodigoSaida = 7; Detalhes = ".NET Desktop Runtime 10 falhou (UpstreamExitCode=$($exec.ExitCode))."; Dados = @{ UpstreamExitCode = $exec.ExitCode } }
@@ -370,14 +370,14 @@ function Invoke-FaseF2Runtimes {
         if ($null -ne $valDn -and $valDn.Existe) {
             return [pscustomobject]@{ Satisfeito = $true; Versao = [string]$metaDn.version; Detalhes = ".NET Desktop Runtime $($metaDn.version) confirmado." }
         }
-        return [pscustomobject]@{ Satisfeito = $false; CodigoSaida = 7; Detalhes = ".NET Desktop Runtime $($metaDn.version) não encontrado após instalação." }
+        return [pscustomobject]@{ Satisfeito = $false; CodigoSaida = 7; Detalhes = ".NET Desktop Runtime $($metaDn.version) not found after installation." }
     }
     $resultados.Add($rDotNet10)
     if ($rDotNet10.Status -eq 'Falha' -or $rDotNet10.Status -eq 'ReinicioNecessario') {
         return [pscustomobject]@{ Resultados = $resultados.ToArray(); Abortar = $true }
     }
 
-    # F2.05 — DirectX Jun2010 redist offline (não toca DX12)
+    # F2.05 - DirectX Jun2010 offline redist (does not touch DX12)
     $rDx = Invoke-Etapa -Fase 'F2' -Etapa 'F2.05-DirectXJun2010' -DryRun:$dryRun -Detectar {
         $dlls = @($Manifesto.runtimes.directxJun2010.verifyDlls)
         $faltantes = @()
@@ -426,7 +426,7 @@ function Invoke-FaseF2Runtimes {
         $pastaExtracao = [System.IO.Path]::Combine($tempDir, 'dx-extracted')
         $resExt = & $prov.InvokeComandoExterno -Arquivo $exeDx -Argumentos @('/Q', "/T:$pastaExtracao") -TimeoutSegundos 300
         if ($resExt.ExitCode -ne 0) {
-            return [pscustomobject]@{ Status = 'Falha'; CodigoSaida = 7; Detalhes = "Extração DirectX falhou (UpstreamExitCode=$($resExt.ExitCode))."; Dados = @{ UpstreamExitCode = $resExt.ExitCode } }
+            return [pscustomobject]@{ Status = 'Falha'; CodigoSaida = 7; Detalhes = "DirectX extraction failed (UpstreamExitCode=$($resExt.ExitCode))."; Dados = @{ UpstreamExitCode = $resExt.ExitCode } }
         }
 
         $dxSetup = [System.IO.Path]::Combine($pastaExtracao, 'DXSETUP.exe')
@@ -438,8 +438,8 @@ function Invoke-FaseF2Runtimes {
         return [pscustomobject]@{
             Status      = 'Concluido'
             CodigoSaida = 0
-            AcaoTomada  = 'DirectX Jun2010 extraído e instalado (/silent)'
-            Detalhes    = "UpstreamExitCode=$($resSetup.ExitCode). Aguardando verificação das 7 DLLs."
+            AcaoTomada  = 'DirectX Jun2010 extracted and installed (/silent)'
+            Detalhes    = "UpstreamExitCode=$($resSetup.ExitCode). Awaiting verification of the 7 legacy DLLs."
             Dados       = @{ UpstreamExitCode = $resSetup.ExitCode }
         }
     } -Verificar {
@@ -451,7 +451,7 @@ function Invoke-FaseF2Runtimes {
             }
         }
         if ($faltantes.Count -gt 0) {
-            return [pscustomobject]@{ Satisfeito = $false; CodigoSaida = 7; Detalhes = "DLLs DirectX ainda ausentes após instalação: $($faltantes -join ', ')." }
+            return [pscustomobject]@{ Satisfeito = $false; CodigoSaida = 7; Detalhes = "DirectX DLLs still missing after installation: $($faltantes -join ', ')." }
         }
         return [pscustomobject]@{ Satisfeito = $true; Versao = [string]$Manifesto.runtimes.directxJun2010.version; Detalhes = "Todas as $($dlls.Count) DLLs DirectX Jun2010 verificadas." }
     }
@@ -460,21 +460,21 @@ function Invoke-FaseF2Runtimes {
         return [pscustomobject]@{ Resultados = $resultados.ToArray(); Abortar = $true }
     }
 
-    # F2.06 — Media Feature Pack (edição N -> GATE DE REINÍCIO obrigatório antes de F3)
+    # F2.06 - Media Feature Pack (N edition -> mandatory REBOOT GATE before F3)
     $rMfp = Invoke-Etapa -Fase 'F2' -Etapa 'F2.06-MediaFeaturePack' -DryRun:$dryRun -Detectar {
         if (-not $InfoSistema.EdicaoN) {
-            return [pscustomobject]@{ Satisfeito = $true; Detalhes = "Edição '$($InfoSistema.EditionID)' não é N; Media Feature Pack dispensado." }
+            return [pscustomobject]@{ Satisfeito = $true; Detalhes = "Edition '$($InfoSistema.EditionID)' is not an N edition; Media Feature Pack skipped." }
         }
         $capNome = [string]$Manifesto.runtimes.mediaFeaturePack.capabilityName
         $cap = & $prov.GetCapability -Name $capNome
         if ($cap.State -eq 'Installed') {
-            return [pscustomobject]@{ Satisfeito = $true; Versao = 'Installed'; Detalhes = 'Media Feature Pack já instalado.' }
+            return [pscustomobject]@{ Satisfeito = $true; Versao = 'Installed'; Detalhes = 'Media Feature Pack already installed.' }
         }
         return [pscustomobject]@{
             Satisfeito    = $false
             Versao        = [string]$cap.State
-            AcaoPlanejada = "Instalar $capNome e acionar GATE DE REINÍCIO obrigatório antes de F3"
-            Detalhes      = "Edição N detectada ($($InfoSistema.EditionID)); estado atual: $($cap.State)."
+            AcaoPlanejada = "Install $capNome and trigger mandatory REBOOT GATE before F3"
+            Detalhes      = "N edition detected ($($InfoSistema.EditionID)); current state: $($cap.State)."
         }
     } -Agir {
         $capNome = [string]$Manifesto.runtimes.mediaFeaturePack.capabilityName
@@ -498,14 +498,14 @@ function Invoke-FaseF2Runtimes {
             }
         }
 
-        # Edição N: sempre aciona gate de reinício antes de iniciar o provisionamento Xbox (F3)
+        # N edition: always trigger reboot gate before starting Xbox provisioning (F3)
         return [pscustomobject]@{
             Status      = 'ReinicioNecessario'
             CodigoSaida = 9
             HResult     = '0x00000BC2'
             AcaoTomada  = "Add-WindowsCapability $capNome"
-            Detalhes    = 'Media Feature Pack adicionado em edição N; gate de reinício obrigatório armado antes de F3.'
-            Dados       = @{ UpstreamExitCode = $resCap.ExitCode; MotivoReinicio = 'Media Feature Pack instalado em edição N.' }
+            Detalhes    = 'Media Feature Pack added on N edition; mandatory reboot gate armed before F3.'
+            Dados       = @{ UpstreamExitCode = $resCap.ExitCode; MotivoReinicio = 'Media Feature Pack installed on N edition.' }
         }
     } -Verificar {
         $capNome = [string]$Manifesto.runtimes.mediaFeaturePack.capabilityName
@@ -513,7 +513,7 @@ function Invoke-FaseF2Runtimes {
         if ($cap.State -eq 'Installed' -or $cap.State -eq 'InstallPending') {
             return [pscustomobject]@{ Satisfeito = $true; Versao = [string]$cap.State; Detalhes = "Media Feature Pack em estado $($cap.State)." }
         }
-        return [pscustomobject]@{ Satisfeito = $false; CodigoSaida = 8; Versao = [string]$cap.State; Detalhes = "Media Feature Pack não confirmado ($($cap.State))." }
+        return [pscustomobject]@{ Satisfeito = $false; CodigoSaida = 8; Versao = [string]$cap.State; Detalhes = "Media Feature Pack not confirmed ($($cap.State))." }
     }
     $resultados.Add($rMfp)
 

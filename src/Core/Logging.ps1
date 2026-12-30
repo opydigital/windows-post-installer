@@ -1,22 +1,22 @@
 ﻿#Requires -Version 5.1
 <#
 .SYNOPSIS
-    Logging estruturado JSONL, transcript legível e coleta de eventos AppXDeployment-Server.
+    Structured JSONL logging, readable transcript, and AppXDeployment-Server event collection.
 .DESCRIPTION
-    Em modo -DryRun, nenhuma escrita em disco é realizada: eventos são mantidos apenas em
-    memória e exibidos no console conforme flags -Quiet / -Json.
+    In -DryRun mode, nothing is written to disk: entries remain in memory and are emitted
+    to the console according to -Quiet / -Json flags.
 #>
 
 $script:LogContexto = @{
-    RunId            = ''
-    CaminhoJsonl     = $null
-    CaminhoTranscript = $null
+    RunId               = ''
+    CaminhoJsonl        = $null
+    CaminhoTranscript   = $null
     CaminhoRelatorioDir = $null
-    DryRun           = $false
-    Quiet            = $false
-    ModoJson         = $false
-    TranscriptAtivo  = $false
-    EntradasMemoria  = New-Object 'System.Collections.Generic.List[object]'
+    DryRun              = $false
+    Quiet               = $false
+    ModoJson            = $false
+    TranscriptAtivo     = $false
+    EntradasMemoria     = New-Object 'System.Collections.Generic.List[object]'
 }
 
 function Initialize-LogBootstrap {
@@ -48,12 +48,12 @@ function Initialize-LogBootstrap {
     $script:LogContexto.CaminhoRelatorioDir = $null
     $script:LogContexto.TranscriptAtivo = $false
 
-    # Em DryRun, garante zero escrita em disco (inclusive sem criar pasta de log ou transcript)
+    # In DryRun mode, guarantee zero disk writes (do not create log directories or transcripts)
     if ($DryRun) {
         return [pscustomobject]@{
-            RunId             = $RunId
-            CaminhoJsonl      = $null
-            CaminhoTranscript = $null
+            RunId               = $RunId
+            CaminhoJsonl        = $null
+            CaminhoTranscript   = $null
             CaminhoRelatorioDir = $null
         }
     }
@@ -73,14 +73,14 @@ function Initialize-LogBootstrap {
     $script:LogContexto.CaminhoTranscript = [System.IO.Path]::Combine($LogPath, "bootstrap-$carimbo-$RunId.log")
     $script:LogContexto.CaminhoRelatorioDir = $LogPath
 
-    # Transcript apenas em Windows fora de modo JSON puro para não poluir stdout estruturado
+    # Transcript only on Windows outside pure JSON mode to keep structured stdout clean
     if ((& $prov.TestPlataformaWindows) -and -not $ModoJson) {
         try {
             Start-Transcript -Path $script:LogContexto.CaminhoTranscript -Force | Out-Null
             $script:LogContexto.TranscriptAtivo = $true
         }
         catch {
-            Write-Warning "Não foi possível iniciar Start-Transcript: $($_.Exception.Message)"
+            Write-Warning "Failed to start Start-Transcript: $($_.Exception.Message)"
         }
     }
 
@@ -101,7 +101,7 @@ function Stop-LogBootstrap {
             Stop-Transcript | Out-Null
         }
         catch {
-            Write-Verbose "Transcript já estava encerrado: $($_.Exception.Message)"
+            Write-Verbose "Transcript was already stopped: $($_.Exception.Message)"
         }
         $script:LogContexto.TranscriptAtivo = $false
     }
@@ -163,11 +163,11 @@ function Write-LogEstruturado {
             [System.IO.File]::AppendAllText($script:LogContexto.CaminhoJsonl, $jsonLinha, $utf8SemBom)
         }
         catch {
-            Write-Warning "Falha ao gravar linha JSONL: $($_.Exception.Message)"
+            Write-Warning "Failed to append JSONL log entry: $($_.Exception.Message)"
         }
     }
 
-    # Em modo -Json ou -Quiet, não polui stdout com linhas humanas
+    # In -Json or -Quiet mode, do not pollute stdout with human-readable lines
     if (-not $script:LogContexto.Quiet -and -not $script:LogContexto.ModoJson) {
         $prefixoHr = if ($HResult) { " [$HResult]" } else { '' }
         $linha = "[{0}] [{1}] [{2}/{3}] {4}{5}" -f $entrada.TimestampUtc, $Nivel, $Fase, $Etapa, $Mensagem, $prefixoHr
@@ -194,8 +194,8 @@ function Get-EventosAppXRecentes {
         return @(& $prov.GetEventosAppX -Horas $Horas)
     }
     catch {
-        Write-LogEstruturado -Nivel 'WARN' -Fase 'F5' -Etapa 'ColetaAppXLog' `
-            -Mensagem "Não foi possível ler Microsoft-Windows-AppXDeploymentServer/Operational: $($_.Exception.Message)" `
+        Write-LogEstruturado -Nivel 'WARN' -Fase 'F5' -Etapa 'CollectAppXLog' `
+            -Mensagem "Unable to read Microsoft-Windows-AppXDeploymentServer/Operational: $($_.Exception.Message)" `
             -HResult (Get-HResultDeErro -Erro $_)
         return @()
     }

@@ -1,11 +1,11 @@
 ﻿#Requires -Version 5.1
 <#
 .SYNOPSIS
-    Download verificado com host pinado, retry/backoff, SHA-256, signaturePolicy, MOTW e pré-validação offline.
+    Verified downloader with pinned hosts, retry/backoff, SHA-256, signaturePolicy, MOTW, and offline pre-validation.
 .DESCRIPTION
-    Nenhum binário é executado sem validação prévia de hash SHA-256 e política de assinatura
-    (authenticode-microsoft-and-sha256 ou sha256-only conforme manifesto). A marca MOTW só é
-    removida APÓS conferência positiva de hash contra o manifesto, com registro por arquivo.
+    No binary is executed without prior SHA-256 and signature policy validation
+    (authenticode-microsoft-and-sha256 or sha256-only per manifest). MOTW is removed
+    ONLY AFTER a positive SHA-256 match against the manifest, logged per file.
 #>
 
 function Test-HostPinado {
@@ -23,10 +23,10 @@ function Test-HostPinado {
 
     $uriObj = $null
     if (-not [System.Uri]::TryCreate($Uri, [System.UriKind]::Absolute, [ref]$uriObj)) {
-        return [pscustomobject]@{ Valido = $false; Motivo = "URL inválida: $Uri" }
+        return [pscustomobject]@{ Valido = $false; Motivo = "Invalid URL: $Uri" }
     }
     if ($uriObj.Scheme -ne 'https') {
-        return [pscustomobject]@{ Valido = $false; Motivo = "Esquema inseguro ($($uriObj.Scheme)); apenas HTTPS é permitido para $Uri." }
+        return [pscustomobject]@{ Valido = $false; Motivo = "Insecure scheme ($($uriObj.Scheme)); only HTTPS is allowed for $Uri." }
     }
 
     $listaPermitida = @()
@@ -36,7 +36,7 @@ function Test-HostPinado {
     }
 
     if ($listaPermitida.Count -eq 0) {
-        return [pscustomobject]@{ Valido = $true; Motivo = 'Sem restrição explícita de host.' }
+        return [pscustomobject]@{ Valido = $true; Motivo = 'No explicit host restriction.' }
     }
 
     $hostAtual = $uriObj.Host.ToLowerInvariant()
@@ -46,7 +46,7 @@ function Test-HostPinado {
 
     return [pscustomobject]@{
         Valido = $false
-        Motivo = "Host não autorizado ($hostAtual) para URL $Uri. Permitidos: $($listaPermitida -join ', ')."
+        Motivo = "Unauthorized host ($hostAtual) for URL $Uri. Allowed: $($listaPermitida -join ', ')."
     }
 }
 
@@ -66,7 +66,7 @@ function Test-HashSha256 {
             Valido       = $false
             HashObtido   = ''
             HashEsperado = $HashEsperado.ToLowerInvariant()
-            Motivo       = "Arquivo não encontrado: $Caminho"
+            Motivo       = "File not found: $Caminho"
         }
     }
 
@@ -100,7 +100,7 @@ function Test-AssinaturaMicrosoft {
         Valido  = $valido
         Status  = [string]$sig.Status
         Subject = [string]$sig.Subject
-        Motivo  = if ($valido) { "Assinatura válida ($AssinanteEsperado)." } else { "Assinatura inválida ou inesperada (Status=$($sig.Status), Subject=$($sig.Subject))." }
+        Motivo  = if ($valido) { "Valid signature ($AssinanteEsperado)." } else { "Invalid or unexpected signature (Status=$($sig.Status), Subject=$($sig.Subject))." }
     }
 }
 
@@ -160,7 +160,7 @@ function Test-IntegridadeArtefato {
                 Valido          = $false
                 CodigoSaida     = 5
                 SignaturePolicy = $politicaEfetiva
-                Motivo          = "XML de licença Store inválido em $Caminho."
+                Motivo          = "Invalid Store license XML at $Caminho."
                 HashObtido      = $resHash.HashObtido
             }
         }
@@ -168,8 +168,8 @@ function Test-IntegridadeArtefato {
 
     $msgOk = switch ($politicaEfetiva) {
         'authenticode-microsoft-and-sha256' { 'SHA-256 e assinatura Authenticode Microsoft validados.' }
-        'store-xml-license-and-sha256'      { 'SHA-256 e schema XML de licença Store validados.' }
-        default                             { 'SHA-256 validado (política sha256-only autorizada no manifesto).' }
+        'store-xml-license-and-sha256'      { 'SHA-256 and Store license XML schema validated.' }
+        default                             { 'SHA-256 validated (sha256-only policy authorized in manifest).' }
     }
 
     return [pscustomobject]@{
@@ -184,7 +184,7 @@ function Test-IntegridadeArtefato {
 function Invoke-RemoverMotwPosHash {
     <#
     .SYNOPSIS
-        Remove MOTW (Zone.Identifier) SOMENTE após validação positiva de hash SHA-256, registrando por arquivo.
+        Removes MOTW (Zone.Identifier) ONLY after positive SHA-256 validation, logged per file.
     #>
     [CmdletBinding()]
     param(
@@ -209,7 +209,7 @@ function Invoke-RemoverMotwPosHash {
     try {
         & $prov.RemoveMotwArquivo -Path $Caminho
         Write-LogEstruturado -Nivel 'INFO' -Fase 'CORE' -Etapa 'RemoverMOTW' `
-            -Mensagem "MOTW removido após conferência SHA-256: $Caminho" `
+            -Mensagem "MOTW removed after SHA-256 verification: $Caminho" `
             -Dados @{ Arquivo = $Caminho; Sha256 = $HashValidado }
         if ($null -ne $Estado -and $Estado.PSObject.Properties['ArquivosMotwRemovido']) {
             $lista = @($Estado.ArquivosMotwRemovido)
@@ -223,7 +223,7 @@ function Invoke-RemoverMotwPosHash {
     }
     catch {
         Write-LogEstruturado -Nivel 'WARN' -Fase 'CORE' -Etapa 'RemoverMOTW' `
-            -Mensagem "Não foi possível remover MOTW de $Caminho : $($_.Exception.Message)" `
+            -Mensagem "Unable to remove MOTW from $Caminho : $($_.Exception.Message)" `
             -HResult (Get-HResultDeErro -Erro $_)
     }
 }
@@ -231,7 +231,7 @@ function Invoke-RemoverMotwPosHash {
 function Invoke-DownloadVerificado {
     <#
     .SYNOPSIS
-        Baixa arquivo de host pinado com retry/backoff, valida SHA-256/signaturePolicy e remove MOTW pós-hash.
+        Downloads from a pinned host with retry/backoff, validates SHA-256/signaturePolicy, and removes MOTW post-hash.
     #>
     [CmdletBinding()]
     param(
@@ -273,7 +273,7 @@ function Invoke-DownloadVerificado {
         [pscustomobject]$Estado = $null
     )
 
-    # Validação obrigatória de host pinado antes de qualquer conexão
+    # Mandatory pinned-host check before opening any connection
     $resHost = Test-HostPinado -Uri $Uri -PinnedHost $PinnedHost -AllowedHosts $AllowedHosts
     if (-not $resHost.Valido) {
         return [pscustomobject]@{
@@ -298,7 +298,7 @@ function Invoke-DownloadVerificado {
                 Caminho         = $Destino
                 HResult         = ''
                 SignaturePolicy = $checkLocal.SignaturePolicy
-                Motivo          = 'Artefato já presente em cache local e validado.'
+                Motivo          = 'Artifact already present in local cache and verified.'
             }
         }
         # Hash/assinatura divergente: remove antes de tentar novo download
@@ -312,7 +312,7 @@ function Invoke-DownloadVerificado {
             & $prov.InvokeDownloadArquivo -Uri $Uri -Destino $Destino -TimeoutSegundos $TimeoutSegundos
             $check = Test-IntegridadeArtefato -Caminho $Destino -HashEsperado $HashEsperado -SignaturePolicy $SignaturePolicy -ExigirAuthenticode $ExigirAuthenticode -AssinanteEsperado $AssinanteEsperado
             if (-not $check.Valido) {
-                # Divergência de hash/assinatura: NUNCA remove MOTW, descarta arquivo e aborta com exit 5
+                # Hash/signature mismatch: NEVER remove MOTW, discard file, and abort with exit 5
                 & $prov.RemoveArquivo -Path $Destino
                 return [pscustomobject]@{
                     Sucesso         = $false
@@ -323,7 +323,7 @@ function Invoke-DownloadVerificado {
                     Motivo          = $check.Motivo
                 }
             }
-            # Remove MOTW SOMENTE após hash validado
+            # Remove MOTW ONLY after hash validation
             Invoke-RemoverMotwPosHash -Caminho $Destino -HashValidado $check.HashObtido -Estado $Estado
             return [pscustomobject]@{
                 Sucesso         = $true
@@ -352,14 +352,14 @@ function Invoke-DownloadVerificado {
         Caminho         = ''
         HResult         = $ultimoHr
         SignaturePolicy = $SignaturePolicy
-        Motivo          = "Falha de rede/download após $MaxTentativas tentativas para $Uri : $ultimoErro"
+        Motivo          = "Network/download failure after $MaxTentativas attempts for $Uri : $ultimoErro"
     }
 }
 
 function Test-PacoteOfflineCompleto {
     <#
     .SYNOPSIS
-        Pré-valida o diretório offline completo (lacuna 7.11) e remove MOTW apenas após hash validado.
+        Pre-validates the complete offline directory (gap 7.11) and removes MOTW only after hash validation.
     #>
     [CmdletBinding()]
     param(
@@ -396,13 +396,13 @@ function Test-PacoteOfflineCompleto {
         return [pscustomobject]@{
             Valido      = $false
             CodigoSaida = 4
-            Erros       = @("Diretório offline não encontrado: $OfflineRoot")
+            Erros       = @("Offline directory not found: $OfflineRoot")
         }
     }
 
     $manifestoOffline = [System.IO.Path]::Combine($OfflineRoot, 'manifest.json')
     if (-not (& $prov.TestArquivoExiste -Path $manifestoOffline)) {
-        $errosAusencia.Add("Arquivo obrigatório ausente: $manifestoOffline")
+        $errosAusencia.Add("Missing required file: $manifestoOffline")
     }
 
     $precisaStore = (@($FasesAtivas | Where-Object { @('F1', 'F3', 'F4') -contains $_ }).Count -gt 0)
@@ -427,7 +427,7 @@ function Test-PacoteOfflineCompleto {
                     if ($arq.Sha256) {
                         $res = Test-IntegridadeArtefato -Caminho $caminhoPacote -HashEsperado ([string]$arq.Sha256) -SignaturePolicy 'authenticode-microsoft-and-sha256' -ExigirAuthenticode $true
                         if (-not $res.Valido) {
-                            $errosIntegridade.Add("Pacote Store inválido ($($arq.Name)): $($res.Motivo)")
+                            $errosIntegridade.Add("Invalid Store package ($($arq.Name)): $($res.Motivo)")
                         }
                         else {
                             Invoke-RemoverMotwPosHash -Caminho $caminhoPacote -HashValidado $res.HashObtido -Estado $Estado -DryRun:$DryRun
@@ -436,7 +436,7 @@ function Test-PacoteOfflineCompleto {
                 }
             }
             catch {
-                $errosIntegridade.Add("store-packages.json inválido: $($_.Exception.Message)")
+                $errosIntegridade.Add("Invalid store-packages.json: $($_.Exception.Message)")
             }
         }
 
@@ -444,7 +444,7 @@ function Test-PacoteOfflineCompleto {
             $licencaPath = [System.IO.Path]::Combine($dirStore, 'Microsoft.DesktopAppInstaller_8wekyb3d8bbwe.xml')
             $licencaAlt = [System.IO.Path]::Combine($dirStore, [string]$Manifesto.wingetRelease.licenseFileName)
             if (-not (& $prov.TestArquivoExiste -Path $licencaPath) -and -not (& $prov.TestArquivoExiste -Path $licencaAlt)) {
-                $errosAusencia.Add('XML de licença do App Installer (winget) ausente em store\.')
+                $errosAusencia.Add('App Installer (winget) license XML missing under store\.')
             }
         }
     }
@@ -461,7 +461,7 @@ function Test-PacoteOfflineCompleto {
                 $polVc = if ($vcInfo.signaturePolicy) { [string]$vcInfo.signaturePolicy } else { [string]$Manifesto.runtimes.vcredist.signaturePolicy }
                 $resVc = Test-IntegridadeArtefato -Caminho $vcPath -HashEsperado ([string]$vcInfo.sha256) -SignaturePolicy $polVc -ExigirAuthenticode ([bool]$Manifesto.runtimes.vcredist.requireAuthenticode)
                 if (-not $resVc.Valido) {
-                    $errosIntegridade.Add("VC++ AIO inválido: $($resVc.Motivo)")
+                    $errosIntegridade.Add("Invalid VC++ AIO: $($resVc.Motivo)")
                 }
                 else {
                     Invoke-RemoverMotwPosHash -Caminho $vcPath -HashValidado $resVc.HashObtido -Estado $Estado -DryRun:$DryRun
@@ -477,7 +477,7 @@ function Test-PacoteOfflineCompleto {
         else {
             $resDx = Test-IntegridadeArtefato -Caminho $dxPath -HashEsperado ([string]$dxInfo.sha256) -SignaturePolicy ([string]$dxInfo.signaturePolicy) -ExigirAuthenticode ([bool]$dxInfo.requireAuthenticode) -AssinanteEsperado ([string]$dxInfo.expectedSigner)
             if (-not $resDx.Valido) {
-                $errosIntegridade.Add("DirectX Jun2010 inválido: $($resDx.Motivo)")
+                $errosIntegridade.Add("Invalid DirectX Jun2010: $($resDx.Motivo)")
             }
             else {
                 Invoke-RemoverMotwPosHash -Caminho $dxPath -HashValidado $resDx.HashObtido -Estado $Estado -DryRun:$DryRun
@@ -494,7 +494,7 @@ function Test-PacoteOfflineCompleto {
                 else {
                     $resDn = Test-IntegridadeArtefato -Caminho $dnPath -HashEsperado ([string]$dnInfo.sha256) -SignaturePolicy ([string]$dnInfo.signaturePolicy) -ExigirAuthenticode $true
                     if (-not $resDn.Valido) {
-                        $errosIntegridade.Add(".NET Desktop Runtime 10 inválido: $($resDn.Motivo)")
+                        $errosIntegridade.Add("Invalid .NET Desktop Runtime 10: $($resDn.Motivo)")
                     }
                     else {
                         Invoke-RemoverMotwPosHash -Caminho $dnPath -HashValidado $resDn.HashObtido -Estado $Estado -DryRun:$DryRun
@@ -505,13 +505,13 @@ function Test-PacoteOfflineCompleto {
 
         $dirSxs = [System.IO.Path]::Combine($OfflineRoot, 'sxs')
         if (-not (& $prov.TestDiretorioExiste -Path $dirSxs)) {
-            $errosAusencia.Add("Diretório sxs\ ausente para NetFx3 offline: $dirSxs")
+            $errosAusencia.Add("Missing sxs\ directory for offline NetFx3: $dirSxs")
         }
 
         if ($InfoSistema.EdicaoN) {
             $dirFod = [System.IO.Path]::Combine($OfflineRoot, 'fod')
             if (-not (& $prov.TestDiretorioExiste -Path $dirFod)) {
-                $errosAusencia.Add("Edição N detectada: diretório fod\ (ISO Languages and Optional Features) ausente: $dirFod")
+                $errosAusencia.Add("N edition detected: missing fod\ directory (ISO Languages and Optional Features): $dirFod")
             }
         }
     }
@@ -526,7 +526,7 @@ function Test-PacoteOfflineCompleto {
             else {
                 $resFb = Test-IntegridadeArtefato -Caminho $fbPath -HashEsperado ([string]$fb.sha256) -SignaturePolicy ([string]$fb.signaturePolicy) -ExigirAuthenticode ([bool]$fb.requireAuthenticode)
                 if (-not $resFb.Valido) {
-                    $errosIntegridade.Add("Fallback inválido ($($fb.name)): $($resFb.Motivo)")
+                    $errosIntegridade.Add("Invalid fallback ($($fb.name)): $($resFb.Motivo)")
                 }
                 else {
                     Invoke-RemoverMotwPosHash -Caminho $fbPath -HashValidado $resFb.HashObtido -Estado $Estado -DryRun:$DryRun

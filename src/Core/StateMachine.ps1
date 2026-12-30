@@ -1,13 +1,13 @@
 ﻿#Requires -Version 5.1
 <#
 .SYNOPSIS
-    Máquina de estados persistida em %ProgramData%\WindowsPostInstaller\state.json.
+    Persisted state machine stored at %ProgramData%\WindowsPostInstaller\state.json.
 .DESCRIPTION
-    Implementa escrita atômica (.tmp + rename + .bak), diretório imutável com ACL restrita
-    (C1 anti-LPE), verificação SHA-256 dos módulos no -Resume, retomada pós-reinício via
-    Tarefa Agendada AtLogOn vinculada à conta administradora iniciadora (RunLevel Highest)
-    ou RunOnce (opt-in / fallback C2 com WARN), fingerprint XML da tarefa, proteção anti-loop
-    e snapshot/restauração de políticas de registro (lacunas 7.10/7.12).
+    Implements atomic writes (.tmp + rename + .bak), immutable directory with restricted ACL
+    (C1 anti-LPE), SHA-256 module verification on -Resume, post-reboot resume via
+    AtLogOn Scheduled Task bound to the initiating administrator account (RunLevel Highest)
+    or RunOnce (opt-in / C2 fallback with WARN), task XML fingerprint, anti-loop protection,
+    and registry policy snapshot/restore (gaps 7.10/7.12).
 #>
 
 $script:NomeTarefaRetomada = 'WindowsPostInstaller_Resume'
@@ -55,7 +55,7 @@ function Get-HashSha256Texto {
 function Test-CaminhoImutavelPermitido {
     <#
     .SYNOPSIS
-        Valida se o caminho do bootstrap para tarefa agendada reside em diretório imutável (C1).
+        Validates that the bootstrap path for the scheduled task resides in the immutable directory (C1).
     .DESCRIPTION
         Rejeita caminhos em %TEMP%, %TMP%, %USERPROFILE% ou C:\Users\ e exige que estejam
         dentro de %ProgramData%\WindowsPostInstaller\.
@@ -71,7 +71,7 @@ function Test-CaminhoImutavelPermitido {
     }
 
     $normalizado = ($Caminho -replace '/', '\').Trim()
-    # Bloqueia explicitamente pastas temporárias e perfis de usuário (C1)
+    # Explicitly reject temporary folders and user profile paths (C1)
     if ($normalizado -match '(?i)(^|\\)(Users|AppData\\Local\\Temp)(\\|$)') {
         return $false
     }
@@ -134,7 +134,7 @@ function Initialize-DiretorioPipelineSeguro {
 function Copy-PipelineParaDiretorioImutavel {
     <#
     .SYNOPSIS
-        Copia os módulos do bootstrap para %ProgramData%\WindowsPostInstaller\runtime\ (C1).
+        Copies bootstrap modules into %ProgramData%\WindowsPostInstaller\runtime\ (C1).
     #>
     [CmdletBinding()]
     param(
@@ -185,7 +185,7 @@ function Copy-PipelineParaDiretorioImutavel {
 function Test-IntegridadeModulosResume {
     <#
     .SYNOPSIS
-        Confere SHA-256 de todos os módulos e do manifesto contra manifest/module-hashes.json no -Resume (C1).
+        Verifies SHA-256 of all modules and manifest against manifest/module-hashes.json on -Resume (C1).
     #>
     [CmdletBinding()]
     param(
@@ -209,7 +209,7 @@ function Test-IntegridadeModulosResume {
         return [pscustomobject]@{
             Valido      = $false
             CodigoSaida = 5
-            Divergencias = @("Arquivo de hashes de módulos ausente: $caminhoHashes")
+            Divergencias = @("Module hashes file missing: $caminhoHashes")
         }
     }
 
@@ -221,7 +221,7 @@ function Test-IntegridadeModulosResume {
             $hashEsperado = ([string]$prop.Value).ToLowerInvariant()
             $caminhoArq = [System.IO.Path]::Combine($RaizPipeline, ($relArq -replace '/', [System.IO.Path]::DirectorySeparatorChar))
             if (-not (& $prov.TestArquivoExiste -Path $caminhoArq)) {
-                $divergencias.Add("Módulo ausente no resume: $relArq")
+                $divergencias.Add("Missing module on resume: $relArq")
                 continue
             }
             $hashObtido = ([string](& $prov.GetHashArquivoSha256 -Path $caminhoArq)).ToLowerInvariant()
@@ -327,7 +327,7 @@ function Get-EstadoPersistido {
     }
 
     $obj = $raw | ConvertFrom-Json
-    # Garante propriedades de coleção e campos das emendas C1-C4 mesmo em estados antigos
+    # Ensure collection properties and C1-C4 amendment fields exist even on older state files
     foreach ($nomeArr in @('EtapasConcluidas', 'BackupPoliticas', 'AvisosPendentes', 'ExcecoesAssinaturaExecutadas', 'ArquivosMotwRemovido')) {
         if (-not $obj.PSObject.Properties[$nomeArr] -or $null -eq $obj.$nomeArr) {
             $obj | Add-Member -NotePropertyName $nomeArr -NotePropertyValue @() -Force
@@ -478,10 +478,10 @@ function Clear-RetomadaPosReinicio {
 function Register-RetomadaPosReinicio {
     <#
     .SYNOPSIS
-        Incrementa contador anti-loop e arma retomada pós-reinício (ScheduledTask C1 ou RunOnce).
+        Increments the anti-loop counter and arms post-reboot resume (ScheduledTask C1 or RunOnce).
     .DESCRIPTION
         Rejeita explicitamente caminhos fora de %ProgramData%\WindowsPostInstaller\ (anti-LPE C1),
-        vincula a tarefa à conta administradora iniciadora e grava o fingerprint SHA-256 do XML.
+        binds the task to the initiating administrator account and stores its XML SHA-256 fingerprint.
     #>
     [CmdletBinding()]
     param(
@@ -508,9 +508,9 @@ function Register-RetomadaPosReinicio {
         [switch]$DryRun
     )
 
-    # C1: proibido apontar ação da tarefa/RunOnce para %TEMP% ou perfil de usuário
+    # C1: task/RunOnce action must never point to %TEMP% or a user profile path
     if (-not (Test-CaminhoImutavelPermitido -Caminho $CaminhoBootstrap)) {
-        $msgErro = "C1 (anti-LPE): caminho proibido para retomada pós-reinício ($CaminhoBootstrap). Deve residir em $(Get-DiretorioPipelineBase)\."
+        $msgErro = "C1 (anti-LPE): forbidden post-reboot resume path ($CaminhoBootstrap). Must reside under $(Get-DiretorioPipelineBase)\."
         Write-LogEstruturado -Nivel 'ERROR' -Fase 'CORE' -Etapa 'RegistrarRetomada' -Mensagem $msgErro
         throw $msgErro
     }
@@ -519,7 +519,7 @@ function Register-RetomadaPosReinicio {
     if ([int]$Estado.RebootCount -ge $maxReboots) {
         $Estado.RebootLoopDetected = $true
         $Estado.Status = 'FalhaLoopReinicio'
-        $Estado.MotivoReinicioPendente = "Limite máximo de reinícios atingido ($($Estado.RebootCount)/$maxReboots). Abortando para impedir loop."
+        $Estado.MotivoReinicioPendente = "Maximum reboot limit reached ($($Estado.RebootCount)/$maxReboots). Aborting to prevent a reboot loop."
         Clear-RetomadaPosReinicio -DryRun:$DryRun
         Save-EstadoPersistido -Estado $Estado -CaminhoEstado $CaminhoEstado -DryRun:$DryRun
         return [pscustomobject]@{
@@ -570,7 +570,7 @@ function Register-RetomadaPosReinicio {
 
         & $prov.RemoveRunOnceRetomada -NomeValor $script:NomeValorRunOnce
         Write-LogEstruturado -Nivel 'INFO' -Fase 'CORE' -Etapa 'RegistrarRetomada' `
-            -Mensagem "Tarefa '$script:NomeTarefaRetomada' vinculada à conta '$($Estado.InitiatingUser)' (RunLevel Highest, sem senha). Logon de outra conta aguardará sem disparar o resume." `
+            -Mensagem "Task '$script:NomeTarefaRetomada' bound to account '$($Estado.InitiatingUser)' (RunLevel Highest, no stored password). Other accounts signing in will wait without triggering resume." `
             -Dados @{ FingerprintSha256 = $Estado.TaskXmlFingerprintSha256; UsuarioAlvo = $Estado.InitiatingUser }
     }
     else {
@@ -578,14 +578,14 @@ function Register-RetomadaPosReinicio {
         & $prov.UnregisterTarefaRetomada -NomeTarefa $script:NomeTarefaRetomada
         $Estado.TaskXmlFingerprintSha256 = ''
         Write-LogEstruturado -Nivel 'WARN' -Fase 'CORE' -Etapa 'RegistrarRetomada' `
-            -Mensagem 'Modo RunOnce ativo: sob UAC habilitado, a retomada pode rodar com token filtrado (sem elevação) ou exigir prompt UAC manual.'
+            -Mensagem 'RunOnce mode active: with UAC enabled, resume may run with a filtered token (unelevated) or require a manual UAC prompt.'
     }
 
     Save-EstadoPersistido -Estado $Estado -CaminhoEstado $CaminhoEstado
 
     $detalhes = "Retomada armada via $ResumeMode (tentativa $($Estado.RebootCount)/$maxReboots) para '$($Estado.InitiatingUser)'. Motivo: $Motivo"
     if ($NoReboot) {
-        $detalhes = $detalhes + " | -NoReboot ativo: reinício automático suprimido. Execute após reiniciar: $comandoCompleto"
+        $detalhes = $detalhes + " | -NoReboot active: automatic reboot suppressed. After rebooting, run: $comandoCompleto"
     }
 
     return [pscustomobject]@{
@@ -601,7 +601,7 @@ function Register-RetomadaPosReinicio {
 function Test-RetomadaUsuarioEFingerprint {
     <#
     .SYNOPSIS
-        Valida se o logon atual corresponde à conta iniciadora e se o XML da tarefa não foi adulterado (C1).
+        Validates that the current user matches the initiating account and that the task XML has not been tampered with (C1).
     #>
     [CmdletBinding()]
     param(
@@ -716,12 +716,12 @@ function Restore-PoliticasBackup {
         if ($b.Existed) {
             & $prov.SetRegistroValor -Caminho $caminhoCompleto -Nome $b.Name -Valor $b.OriginalValue -Tipo $b.Tipo
             Write-LogEstruturado -Nivel 'OK' -Fase 'CORE' -Etapa 'RestaurarPolitica' `
-                -Mensagem "Política restaurada: $caminhoCompleto\$($b.Name) = $($b.OriginalValue)"
+                -Mensagem "Policy restored: $caminhoCompleto\$($b.Name) = $($b.OriginalValue)"
         }
         else {
             & $prov.SetRegistroValor -Caminho $caminhoCompleto -Nome $b.Name -Valor 0 -Tipo 'DWord'
             Write-LogEstruturado -Nivel 'OK' -Fase 'CORE' -Etapa 'RestaurarPolitica' `
-                -Mensagem "Política temporária revertida para 0: $caminhoCompleto\$($b.Name)"
+                -Mensagem "Temporary policy reverted to 0: $caminhoCompleto\$($b.Name)"
         }
         $restauradas++
     }

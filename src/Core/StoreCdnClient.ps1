@@ -1,12 +1,12 @@
 ﻿#Requires -Version 5.1
 <#
 .SYNOPSIS
-    Cliente DisplayCatalog v7 / FE3 CDN, validação de licença Store e deploy AppX com tratamento de HRESULT.
+    DisplayCatalog v7 / FE3 CDN client, Store license validation, and AppX deployment with HRESULT handling.
 .DESCRIPTION
-    Motor primário para provisionamento e registro UWP (F1, F3 e F4) sem depender de conta Microsoft.
+    Primary engine for UWP provisioning and registration (F1, F3, and F4) without requiring a Microsoft account.
     Trata nominalmente os HRESULTs 0x80073CF9, 0x80073D02, 0x80073D06 e 0x80073CFB (lacuna 7.9),
     aplica a emenda C3 (allowForceUpdateFromAnyVersion somente em Microsoft.XboxIdentityProvider na
-    transição 2017.* -> 12.* com WARN) e nunca usa -ForceApplicationShutdown.
+    2017.* -> 12.* transition with WARN) and never uses -ForceApplicationShutdown.
 #>
 
 function Test-LicencaStoreXml {
@@ -41,7 +41,7 @@ function Test-LicencaStoreXml {
     }
     catch {
         Write-LogEstruturado -Nivel 'WARN' -Fase 'CORE' -Etapa 'ValidarLicencaXml' `
-            -Mensagem "Arquivo de licença XML inválido ($CaminhoXml): $($_.Exception.Message)" `
+            -Mensagem "Invalid license XML file ($CaminhoXml): $($_.Exception.Message)" `
             -HResult (Get-HResultDeErro -Erro $_)
         return $false
     }
@@ -168,7 +168,7 @@ function Get-PacotesFe3PorCategoria {
     $cookieXml = Invoke-Fe3Soap -Action 'GetCookie' -Body $cookieBody -Manifesto $Manifesto
     $cookieNode = $cookieXml.GetElementsByTagName('EncryptedData') | Select-Object -First 1
     if (-not $cookieNode) {
-        throw 'FE3 GetCookie não retornou cookie criptografado.'
+        throw 'FE3 GetCookie did not return an encrypted cookie.'
     }
     $cookie = $cookieNode.InnerText
 
@@ -320,7 +320,7 @@ function Install-PacoteUwpComTratamento {
     <#
     .SYNOPSIS
         Provisiona e registra um pacote UWP tratando nominalmente 0x80073CF9, 0x80073D02,
-        0x80073D06, 0x80073CFB (7.9) e a regra C3 (exceção 2017.* -> 12.*).
+        0x80073D06, 0x80073CFB (7.9), and rule C3 (2017.* -> 12.* exception).
     #>
     [CmdletBinding()]
     param(
@@ -374,7 +374,7 @@ function Install-PacoteUwpComTratamento {
         $VersaoAlvo = Resolve-VersaoDeNomeArquivo -Caminho $CaminhoPacote
     }
 
-    # C3: avalia versão instalada antes de qualquer ação (invariante global: sem downgrade)
+    # C3: evaluate installed version before taking action (global invariant: no downgrade)
     $instaladoAtual = $null
     try {
         $todos = @(& $prov.GetAppxAllUsers -Nome $NomePacote)
@@ -383,7 +383,7 @@ function Install-PacoteUwpComTratamento {
         }
     }
     catch {
-        Write-Verbose "Não foi possível consultar versão atual de ${NomePacote}: $($_.Exception.Message)"
+        Write-Verbose "Unable to query current version of ${NomePacote}: $($_.Exception.Message)"
     }
 
     $verAtualObj = if ($instaladoAtual) { Convert-VersaoSegura -Texto ([string]$instaladoAtual.Version) } else { $null }
@@ -391,13 +391,13 @@ function Install-PacoteUwpComTratamento {
 
     if ($null -ne $verAtualObj -and $null -ne $verAlvoObj) {
         if ($AllowForceUpdateFromAnyVersion -and $verAtualObj.Major -eq $LegacyMajorVersion -and $verAlvoObj.Major -eq $ModernMajorVersion) {
-            # C3: exceção explícita apenas para Microsoft.XboxIdentityProvider legado (2017.*) -> atual (12.*)
+            # C3: explicit exception only for legacy Microsoft.XboxIdentityProvider (2017.*) -> current (12.*)
             $usarForceAny = $true
             Write-LogEstruturado -Nivel 'WARN' -Fase 'F1' -Etapa $NomePacote `
-                -Mensagem "C3: detectado esquema legado ($($verAtualObj.ToString())) em $NomePacote; transição para esquema atual ($($verAlvoObj.ToString())) autorizada com -ForceUpdateFromAnyVersion."
+                -Mensagem "C3: legacy scheme detected ($($verAtualObj.ToString())) on $NomePacote; transition to current scheme ($($verAlvoObj.ToString())) authorized with -ForceUpdateFromAnyVersion."
         }
         elseif ($verAtualObj -ge $verAlvoObj) {
-            # Invariante global: nunca fazer downgrade (nem forçar em esquema 12.* já atual)
+            # Global invariant: never downgrade (and never force on already-current 12.* scheme)
             $provAtual = @(& $prov.GetAppxProvisioned | Where-Object { $_.DisplayName -eq $NomePacote })
             $jaProvisionado = ($provAtual.Count -gt 0)
             $usrAtual = @(& $prov.GetAppxUsuarioAtual -Nome $NomePacote | Where-Object { $_.Status -eq 'Ok' -or [string]::IsNullOrWhiteSpace($_.Status) })
@@ -409,13 +409,13 @@ function Install-PacoteUwpComTratamento {
                     Provisionado = $true
                     Registrado   = ($usrAtual.Count -gt 0)
                     UsouForceAny = $false
-                    Detalhes     = "Sem downgrade: $NomePacote já presente em versão $($verAtualObj.ToString()) (>= $($verAlvoObj.ToString()))."
+                    Detalhes     = "No downgrade: $NomePacote is already present at version $($verAtualObj.ToString()) (>= $($verAlvoObj.ToString()))."
                 }
             }
         }
     }
 
-    # 1. Provisionamento para novos usuários
+    # 1. Provision for new users
     if ($RequerLicenca -and [string]::IsNullOrWhiteSpace($CaminhoLicenca)) {
         return [pscustomobject]@{
             Sucesso      = $false
@@ -424,7 +424,7 @@ function Install-PacoteUwpComTratamento {
             Provisionado = $false
             Registrado   = $false
             UsouForceAny = $usarForceAny
-            Detalhes     = "$NomePacote exige XML de licença para provisionamento (sem licença, winget falha com No applicable app licenses found)."
+            Detalhes     = "$NomePacote requires a license XML for provisioning (without it, winget fails with No applicable app licenses found)."
         }
     }
 
@@ -436,7 +436,7 @@ function Install-PacoteUwpComTratamento {
             Provisionado = $false
             Registrado   = $false
             UsouForceAny = $usarForceAny
-            Detalhes     = "XML de licença inválido ou divergente para $NomePacote ($CaminhoLicenca)."
+            Detalhes     = "Invalid or mismatched license XML for $NomePacote ($CaminhoLicenca)."
         }
     }
 
@@ -455,7 +455,7 @@ function Install-PacoteUwpComTratamento {
         if ($hrProv -in @('0x80073D06', '0x80073CFB')) {
             $provisionado = $true
             Write-LogEstruturado -Nivel 'WARN' -Fase 'CORE' -Etapa $NomePacote `
-                -Mensagem "Provisionamento não aplicado (versão igual/superior já presente)." -HResult $hrProv
+                -Mensagem "Provisioning skipped (equal or newer version already present)." -HResult $hrProv
         }
         else {
             Write-LogEstruturado -Nivel 'WARN' -Fase 'CORE' -Etapa $NomePacote `
@@ -471,11 +471,11 @@ function Install-PacoteUwpComTratamento {
             Provisionado = $provisionado
             Registrado   = $false
             UsouForceAny = $usarForceAny
-            Detalhes     = if ($provisionado) { 'Provisionado para novos usuários (execução como SYSTEM).' } else { 'Falha ao provisionar como SYSTEM.' }
+            Detalhes     = if ($provisionado) { 'Provisioned for new users (SYSTEM context).' } else { 'Failed to provision as SYSTEM.' }
         }
     }
 
-    # 2. Registro para usuário atual com retry/backoff específico por HRESULT
+    # 2. Register for current user with HRESULT-specific retry/backoff
     $backoffsD02 = @(5, 15, 30)
     $backoffsCF9 = @(10, 20)
     $tentativaD02 = 0
@@ -511,7 +511,7 @@ function Install-PacoteUwpComTratamento {
                             Provisionado = $provisionado
                             Registrado   = $false
                             UsouForceAny = $usarForceAny
-                            Detalhes     = "Versão superior já presente, mas falhou ao registrar por FamilyName ($PackageFamilyName): $($_.Exception.Message)"
+                            Detalhes     = "Newer version already present, but RegisterByFamilyName ($PackageFamilyName) failed: $($_.Exception.Message)"
                         }
                     }
                 }
@@ -528,7 +528,7 @@ function Install-PacoteUwpComTratamento {
                         Provisionado = $provisionado
                         Registrado   = $false
                         UsouForceAny = $usarForceAny
-                        Detalhes     = "Pacote $NomePacote permaneceu em uso após 3 tentativas (0x80073D02)."
+                        Detalhes     = "Package $NomePacote remained in use after 3 attempts (0x80073D02)."
                     }
                 }
                 $nomeProc = ($NomePacote -split '\.')[-1]
@@ -538,7 +538,7 @@ function Install-PacoteUwpComTratamento {
                         & $prov.StopProcesso -Id ([int]$p.Id) -Nome ([string]$p.Name)
                     }
                     catch {
-                        Write-Verbose "Não foi possível encerrar processo alvo $($p.Name): $($_.Exception.Message)"
+                        Write-Verbose "Unable to stop target process $($p.Name): $($_.Exception.Message)"
                     }
                 }
                 if (-not $SemSleep -and (& $prov.TestPlataformaWindows)) {
@@ -555,7 +555,7 @@ function Install-PacoteUwpComTratamento {
                         Provisionado = $provisionado
                         Registrado   = $false
                         UsouForceAny = $usarForceAny
-                        Detalhes     = "Registro AppX negado em Session 0 (0x80070005). Execute em sessão desktop elevada ou como SYSTEM."
+                        Detalhes     = "AppX registration denied in Session 0 (0x80070005). Run in an elevated desktop session or as SYSTEM."
                     }
                 }
                 if ($msg -match '0x80070070') {
@@ -566,7 +566,7 @@ function Install-PacoteUwpComTratamento {
                         Provisionado = $provisionado
                         Registrado   = $false
                         UsouForceAny = $usarForceAny
-                        Detalhes     = "Espaço em disco insuficiente durante registro AppX (0x80070070)."
+                        Detalhes     = "Insufficient disk space during AppX registration (0x80070070)."
                     }
                 }
                 if ($msg -match '0x800B0109|0x80073CF0') {
@@ -577,7 +577,7 @@ function Install-PacoteUwpComTratamento {
                         Provisionado = $provisionado
                         Registrado   = $false
                         UsouForceAny = $usarForceAny
-                        Detalhes     = "Assinatura ou manifesto inválido durante registro AppX: $msg"
+                        Detalhes     = "Invalid signature or manifest during AppX registration: $msg"
                     }
                 }
 
@@ -585,7 +585,7 @@ function Install-PacoteUwpComTratamento {
                 if ($aguardado) {
                     $registrado = $true
                     Write-LogEstruturado -Nivel 'WARN' -Fase 'CORE' -Etapa $NomePacote `
-                        -Mensagem "Windows concluiu registro de $NomePacote em paralelo após 0x80073CF9." -HResult $hr
+                        -Mensagem "Windows completed registration of $NomePacote in parallel after 0x80073CF9." -HResult $hr
                     break
                 }
 
@@ -633,7 +633,7 @@ function Install-PacoteUwpComTratamento {
             'Pacote provisionado e registrado com sucesso.'
         }
         else {
-            'Pacote registrado para o usuário atual, porém provisionamento para novos usuários falhou.'
+            'Package registered for current user, but provisioning for new users failed.'
         }
     }
 }
@@ -657,7 +657,7 @@ function Install-PacoteViaWingetMsStore {
     $hr = Get-HResultDeErro -Erro ($res.StdErr + ' ' + $res.StdOut)
     if ($res.ExitCode -eq 0) {
         Write-LogEstruturado -Nivel 'WARN' -Fase 'CORE' -Etapa $NomePacote `
-            -Mensagem "Fallback winget msstore concluído ($ProductId); Provisioned=false." `
+            -Mensagem "winget msstore fallback succeeded ($ProductId); Provisioned=false." `
             -Dados @{ UpstreamExitCode = [int]$res.ExitCode }
         return [pscustomobject]@{
             Sucesso          = $true
@@ -666,7 +666,7 @@ function Install-PacoteViaWingetMsStore {
             HResult          = $hr
             Provisionado     = $false
             Registrado       = $true
-            Detalhes         = "Instalado via fallback winget msstore ($ProductId). Aviso: Provisioned=false (somente usuário atual)."
+            Detalhes         = "Installed via winget msstore fallback ($ProductId). Warning: Provisioned=false (current user only)."
         }
     }
 
@@ -728,7 +728,7 @@ function Install-PacoteUwpOrquestrado {
                 HResult      = ''
                 Provisionado = $false
                 Registrado   = $false
-                Detalhes     = "Pacote offline não encontrado em $dirStore para $($Pacote.name)."
+                Detalhes     = "Offline package not found in $dirStore for $($Pacote.name)."
             }
         }
 
@@ -819,7 +819,7 @@ function Install-PacoteUwpOrquestrado {
                         HResult      = $dlLic.HResult
                         Provisionado = $false
                         Registrado   = $false
-                        Detalhes     = "Falha ao baixar XML de licença do winget-cli: $($dlLic.Motivo)"
+                        Detalhes     = "Failed to download winget-cli license XML: $($dlLic.Motivo)"
                     }
                 }
                 $caminhoLic = $dlLic.Caminho
@@ -843,7 +843,7 @@ function Install-PacoteUwpOrquestrado {
     }
     catch {
         Write-LogEstruturado -Nivel 'WARN' -Fase 'CORE' -Etapa ([string]$Pacote.name) `
-            -Mensagem "Download via FE3 indisponível para $($Pacote.name): $($_.Exception.Message)" `
+            -Mensagem "FE3 download unavailable for $($Pacote.name): $($_.Exception.Message)" `
             -HResult (Get-HResultDeErro -Erro $_)
     }
 
@@ -857,6 +857,6 @@ function Install-PacoteUwpOrquestrado {
         HResult      = ''
         Provisionado = $false
         Registrado   = $false
-        Detalhes     = "Não foi possível obter $($Pacote.name) via FE3 CDN nem fallback winget."
+        Detalhes     = "Unable to obtain $($Pacote.name) via FE3 CDN or winget fallback."
     }
 }

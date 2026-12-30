@@ -1,10 +1,10 @@
 ﻿#Requires -Version 5.1
 <#
 .SYNOPSIS
-    Adaptador controlado para o repositório base Softhe/Store-LTSC v1.1.3.
+    Controlled adapter for the Softhe/Store-LTSC v1.1.3 base repository.
 .DESCRIPTION
     Valida host pinado, tag pinada e SHA-256 congelado no manifesto antes de invocar install.ps1,
-    e traduz os códigos de saída originais (0..9) preservando UpstreamExitCode no JSONL (7.1/C4).
+    and maps upstream exit codes (0..9) while preserving UpstreamExitCode in the JSONL log (7.1/C4).
 #>
 
 function Invoke-AdaptadorStoreLtsc {
@@ -50,7 +50,7 @@ function Invoke-AdaptadorStoreLtsc {
                 Sucesso          = $false
                 CodigoSaida      = 4
                 UpstreamExitCode = -1
-                Detalhes         = "Script Store-LTSC offline não encontrado: $candOffline"
+                Detalhes         = "Offline Store-LTSC script not found: $candOffline"
             }
         }
         $check = Test-IntegridadeArtefato -Caminho $candOffline -HashEsperado ([string]$meta.sha256) -SignaturePolicy $sigPolicy -ExigirAuthenticode ([bool]$meta.requireAuthenticode)
@@ -59,7 +59,7 @@ function Invoke-AdaptadorStoreLtsc {
                 Sucesso          = $false
                 CodigoSaida      = 5
                 UpstreamExitCode = -1
-                Detalhes         = "Store-LTSC offline com hash inválido: $($check.Motivo)"
+                Detalhes         = "Offline Store-LTSC failed hash verification: $($check.Motivo)"
             }
         }
         Invoke-RemoverMotwPosHash -Caminho $candOffline -HashValidado $check.HashObtido -Estado $Estado
