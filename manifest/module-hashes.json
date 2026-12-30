@@ -1,0 +1,25 @@
+{
+  "schemaVersion": "1.0",
+  "algorithm": "SHA256",
+  "generatedAt": "2026-12-30",
+  "files": {
+    "Bootstrap-LTSC.ps1": "419367bd5344d4012abd5cb25adc6dc73a581e75170c320e0b5f7f761563d04e",
+    "manifest/manifest.json": "78e7af7bd44e4a9d8badb799e4c50c83a55c9f9737eddd0e6fe5913195f177d9",
+    "src/Core/AdaptadorStoreLtsc.ps1": "10f359153e258d9bcf89741f2c97a3f2521baa24ddafb66ec384a04de65d70d3",
+    "src/Core/ClienteStoreCdn.ps1": "7c68a92854386daf3fec8e32ef08bfe9bc14db77f172f1d7a1ebb3d964d7ab77",
+    "src/Core/CodigosSaida.ps1": "27f9535867714b95631921131f78a79e2fce67fe3705ce95daadbd99868656df",
+    "src/Core/ContratoEtapa.ps1": "add951ad5af34329ad505e89bb3e81fc767cc585f42000e4d507bca15f3ed4a8",
+    "src/Core/DeteccaoSistema.ps1": "21f750617d39edf7ad43174366a1b475eadbb05b220d9fd9756d765c408f8785",
+    "src/Core/DownloadVerificacao.ps1": "731424fee1a2796e9c801d070aacf15a4cc8857b0e810233ef90120feb422835",
+    "src/Core/ElevacaoSystem.ps1": "4ffa0840d8c233eaa92257e0d51903ba97e09264ad18f8531eb97552e17f2499",
+    "src/Core/Logging.ps1": "2d2d1431e37c8b4b96e3dc2dfd61657e9a6e80ed17f2fb3d6396ed69861dd8c7",
+    "src/Core/MaquinaEstados.ps1": "fe57660ed3701295ad9ab1ea5fa5412e6d41f2204548fd4da5dbb2f8df9b2bcf",
+    "src/Core/ProvedorSistema.ps1": "3585af4283f90c6809de38544206c355c68aee9ec2eb50c8a2c344f46ad4c9bd",
+    "src/Phases/F0-Preflight.ps1": "a707ef4c68b784848e97726f66afc3715a30dcf2f463b2f9b0090df8726a6697",
+    "src/Phases/F1-UwpBase.ps1": "105b76bd2bbee882df3614e706da0d5bc452792546daa4c7386a6c2f127646d3",
+    "src/Phases/F2-Runtimes.ps1": "c5e39e621e903ca8ef554b053e91c85c0594f6af24b265d6aaad88cf5f7ab4e4",
+    "src/Phases/F3-Xbox.ps1": "97ba3fc67477a8efeffed49de063c91d2fcbbb1fecde6d32cc7bebe50d3f4057",
+    "src/Phases/F4-Codecs.ps1": "482d3a9f04ffd64e755457243af398a604093a6c19ff2510ff928ff93a2f165e",
+    "src/Phases/F5-Validacao.ps1": "3dca3cbf61adaa07d8e80ad39005f9da41a8d2009c94b157868184ec811c55f1"
+  }
+}
