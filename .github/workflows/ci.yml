@@ -1,0 +1,33 @@
+name: CI
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+permissions:
+  contents: read
+
+jobs:
+  test-windows:
+    name: Testes (${{ matrix.shell }})
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shell: [ powershell, pwsh ]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Validar JSON do manifesto e module-hashes
+        shell: pwsh
+        run: |
+          $null = Get-Content -LiteralPath './manifest/manifest.json' -Raw | ConvertFrom-Json
+          $null = Get-Content -LiteralPath './manifest/module-hashes.json' -Raw | ConvertFrom-Json
+
+      - name: Executar suíte de testes
+        shell: ${{ matrix.shell }}
+        run: |
+          & ./tests/Run-Tests.ps1
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

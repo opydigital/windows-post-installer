@@ -1,0 +1,52 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  package-and-release:
+    name: Empacotar e publicar release
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Validar JSONs
+        run: |
+          jq . manifest/manifest.json > /dev/null
+          jq . manifest/module-hashes.json > /dev/null
+
+      - name: Empacotar artefatos da release
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          PKG_NAME="windows-post-installer-${TAG}.zip"
+          mkdir -p dist
+          zip -r "dist/${PKG_NAME}" \
+            Bootstrap-LTSC.ps1 \
+            README.md \
+            manifest/manifest.json \
+            manifest/module-hashes.json \
+            src/ \
+            tools/
+          cp manifest/manifest.json dist/manifest.json
+          cp manifest/module-hashes.json dist/module-hashes.json
+          (cd dist && sha256sum "${PKG_NAME}" manifest.json module-hashes.json > SHA256SUMS.txt)
+          cat dist/SHA256SUMS.txt
+
+      - name: Publicar (ou atualizar) release no GitHub
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          if gh release view "${TAG}" > /dev/null 2>&1; then
+            gh release upload "${TAG}" dist/* --clobber
+          else
+            gh release create "${TAG}" dist/* \
+              --title "Windows Post-Installer ${TAG}" \
+              --notes "Empacotamento automático da tag ${TAG} (pipeline PowerShell modular F0–F5)." \
+              --prerelease
+          fi

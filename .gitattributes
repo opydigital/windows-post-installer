@@ -1,0 +1,10 @@
+# Preserva finais de linha LF em todos os sistemas para garantir SHA-256 idêntico em manifest/module-hashes.json
+* text=auto eol=lf
+*.ps1 text eol=lf
+*.psm1 text eol=lf
+*.json text eol=lf
+*.md text eol=lf
+*.yml text eol=lf
+*.yaml text eol=lf
+*.cmd text eol=crlf
+*.bat text eol=crlf
