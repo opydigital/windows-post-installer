@@ -850,6 +850,9 @@ if (Test-Path -LiteralPath $installPath) {
     $verifiedRepoFiles = Test-WpiExtractedModules -RootDir $RaizRepo
     Assert-Verdadeiro ($verifiedRepoFiles -ge 18) 'install.ps1 validates repository files against module-hashes.json'
 }
+Assert-Verdadeiro (-not (Test-HostPinado -Uri 'http://tlu.dl.delivery.mp.microsoft.com/x').Valido) 'HTTP rejected by default'
+Assert-Verdadeiro (Test-HostPinado -Uri 'http://tlu.dl.delivery.mp.microsoft.com/x' -AllowHttpMicrosoftCdn).Valido 'HTTP allowed only for Microsoft delivery CDN with explicit switch'
+Assert-Verdadeiro (-not (Test-HostPinado -Uri 'http://evil.example/x' -AllowHttpMicrosoftCdn).Valido) 'HTTP rejected for other hosts even with switch'
 $iexErrors = $null
 $iexAst = [System.Management.Automation.Language.Parser]::ParseInput((Get-Content -LiteralPath $installPath -Raw), [ref]$null, [ref]$iexErrors)
 Assert-Verdadeiro ($null -eq $iexAst.ParamBlock) 'install.ps1 has no top-level param block (iex safe)'

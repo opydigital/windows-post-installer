@@ -18,14 +18,21 @@ function Test-HostPinado {
         [string]$PinnedHost = '',
 
         [Parameter(Mandatory = $false)]
-        [string[]]$AllowedHosts = @()
+        [string[]]$AllowedHosts = @(),
+
+        [Parameter(Mandatory = $false)]
+        [switch]$AllowHttpMicrosoftCdn
     )
 
     $uriObj = $null
     if (-not [System.Uri]::TryCreate($Uri, [System.UriKind]::Absolute, [ref]$uriObj)) {
         return [pscustomobject]@{ Valido = $false; Motivo = "Invalid URL: $Uri" }
     }
-    if ($uriObj.Scheme -ne 'https') {
+    # Documented exception: the FE3 Microsoft CDN (*.dl.delivery.mp.microsoft.com) serves plain HTTP
+    # (its TLS certificate does not cover the multi-level host names). Allowed only when the caller
+    # enforces SHA-256 (+ Authenticode) before any use of the file.
+    $httpCdnOk = ($AllowHttpMicrosoftCdn -and $uriObj.Scheme -eq 'http' -and $uriObj.Host -match '(?i)\.delivery\.mp\.microsoft\.com$')
+    if ($uriObj.Scheme -ne 'https' -and -not $httpCdnOk) {
         return [pscustomobject]@{ Valido = $false; Motivo = "Insecure scheme ($($uriObj.Scheme)); only HTTPS is allowed for $Uri." }
     }
 
@@ -270,11 +277,14 @@ function Invoke-DownloadVerificado {
         [int]$BackoffBaseSegundos = 2,
 
         [Parameter(Mandatory = $false)]
-        [pscustomobject]$Estado = $null
+        [pscustomobject]$Estado = $null,
+
+        [Parameter(Mandatory = $false)]
+        [switch]$AllowHttpMicrosoftCdn
     )
 
     # Mandatory pinned-host check before opening any connection
-    $resHost = Test-HostPinado -Uri $Uri -PinnedHost $PinnedHost -AllowedHosts $AllowedHosts
+    $resHost = Test-HostPinado -Uri $Uri -PinnedHost $PinnedHost -AllowedHosts $AllowedHosts -AllowHttpMicrosoftCdn:$AllowHttpMicrosoftCdn
     if (-not $resHost.Valido) {
         return [pscustomobject]@{
             Sucesso         = $false

@@ -274,13 +274,7 @@ function Get-Fe3UrlDownload {
         $digest = $loc.GetElementsByTagName('FileDigest') | Select-Object -First 1
         $url = $loc.GetElementsByTagName('Url') | Select-Object -First 1
         if ($digest -and $url -and $digest.InnerText -eq $PacoteFe3.Sha1Base64) {
-            $dlUrl = [string]$url.InnerText
-            # FE3 returns http:// for Microsoft delivery CDN hosts. Upgrade to HTTPS; the
-            # SHA-256 and Authenticode checks still gate execution/installation.
-            if ($dlUrl -match '^http://[^/]*\.delivery\.mp\.microsoft\.com/') {
-                $dlUrl = 'https://' + $dlUrl.Substring(7)
-            }
-            return $dlUrl
+            return [string]$url.InnerText
         }
     }
     throw "Nenhuma URL de download retornada pelo FE3 para $($PacoteFe3.Moniker)."
@@ -785,7 +779,7 @@ function Install-PacoteUwpOrquestrado {
                 $maisNovo = $grupo.Group | Sort-Object -Property Version -Descending | Select-Object -First 1
                 $urlFw = Get-Fe3UrlDownload -PacoteFe3 $maisNovo -Manifesto $Manifesto
                 $destFw = [System.IO.Path]::Combine($DiretorioCache, $maisNovo.FileName)
-                $dlFw = Invoke-DownloadVerificado -Uri $urlFw -Destino $destFw -HashEsperado $maisNovo.Sha256 -SignaturePolicy 'authenticode-microsoft-and-sha256' -ExigirAuthenticode $true -Estado $Estado
+                $dlFw = Invoke-DownloadVerificado -Uri $urlFw -Destino $destFw -HashEsperado $maisNovo.Sha256 -SignaturePolicy 'authenticode-microsoft-and-sha256' -ExigirAuthenticode $true -Estado $Estado -AllowHttpMicrosoftCdn
                 if (-not $dlFw.Sucesso) {
                     throw "Falha ao baixar framework $($maisNovo.Nome): $($dlFw.Motivo)"
                 }
@@ -794,7 +788,7 @@ function Install-PacoteUwpOrquestrado {
 
             $urlApp = Get-Fe3UrlDownload -PacoteFe3 $appAlvo -Manifesto $Manifesto
             $destApp = [System.IO.Path]::Combine($DiretorioCache, $appAlvo.FileName)
-            $dlApp = Invoke-DownloadVerificado -Uri $urlApp -Destino $destApp -HashEsperado $appAlvo.Sha256 -SignaturePolicy 'authenticode-microsoft-and-sha256' -ExigirAuthenticode $true -Estado $Estado
+            $dlApp = Invoke-DownloadVerificado -Uri $urlApp -Destino $destApp -HashEsperado $appAlvo.Sha256 -SignaturePolicy 'authenticode-microsoft-and-sha256' -ExigirAuthenticode $true -Estado $Estado -AllowHttpMicrosoftCdn
             if (-not $dlApp.Sucesso) {
                 return [pscustomobject]@{
                     Sucesso      = $false
