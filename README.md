@@ -8,6 +8,7 @@ Pipeline modular em **Windows PowerShell 5.1 (64-bit, `FullLanguage`)** para rec
 ## Estrutura do Repositório
 
 ```text
+├── Executar-Bootstrap.cmd          # Launcher UAC + validação SHA-256 pré-MOTW + PS 5.1 RemoteSigned
 ├── Bootstrap-LTSC.ps1              # Orquestrador CLI e máquina de estados
 ├── manifest/
 │   ├── manifest.json               # Manifesto congelado v1.0 (2026-12-30) com emendas C1-C4 e A1-A3
@@ -70,6 +71,23 @@ O mapeamento dos exit codes `0–9` de `Softhe/Store-LTSC v1.1.3` está implemen
 - **MOTW**: a marca `Zone.Identifier` (`Unblock-File`) só é removida **após** conferência positiva de SHA-256 contra o manifesto, com registro individual no JSONL e relatório F5.
 
 ## Exemplos de Uso
+
+### Via launcher CMD (recomendado — solicita elevação UAC e valida SHA-256 antes de desbloquear MOTW)
+
+```cmd
+REM Duplo clique ou execucao sem argumentos (pausa ao final)
+Executar-Bootstrap.cmd
+
+REM Simulacao sem efeito colateral
+Executar-Bootstrap.cmd -DryRun
+
+REM Repassando flags diretamente ao Bootstrap-LTSC.ps1
+Executar-Bootstrap.cmd -FixServices -IncludeOptional
+```
+
+> O launcher usa Windows PowerShell 5.1 64-bit com `-ExecutionPolicy RemoteSigned` (sem `Bypass`). Se uma GPO (`AllSigned`) bloquear scripts não assinados, assine os módulos com `tools\Sign-Modulos.ps1`.
+
+### Diretamente via PowerShell
 
 ```powershell
 # Simulação sem efeito colateral em disco, registro ou serviços

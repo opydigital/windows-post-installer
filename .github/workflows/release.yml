@@ -36,6 +36,7 @@ jobs:
           PKG_NAME="windows-post-installer-${TAG}.zip"
           mkdir -p dist
           zip -r "dist/${PKG_NAME}" \
+            Executar-Bootstrap.cmd \
             Bootstrap-LTSC.ps1 \
             README.md \
             manifest/manifest.json \
@@ -59,9 +60,9 @@ jobs:
           > **Nota sobre compilação:** este pré-release contém o **pipeline PowerShell modular** empacotado (com manifesto congelado e hashes SHA-256). O executável compilado em C# (**Etapa 5**) ainda está pendente de proposta e aprovação após validação em VM Windows.
 
           ### Conteúdo incluído
-          - \`windows-post-installer-${TAG}.zip\` — \`Bootstrap-LTSC.ps1\`, \`src/Core/\`, \`src/Phases/\`, \`manifest/\`, \`tools/Sign-Modulos.ps1\` e \`README.md\`.
+          - \`windows-post-installer-${TAG}.zip\` — \`Executar-Bootstrap.cmd\`, \`Bootstrap-LTSC.ps1\`, \`src/Core/\`, \`src/Phases/\`, \`manifest/\`, \`tools/Sign-Modulos.ps1\` e \`README.md\`.
           - \`manifest.json\` — manifesto congelado v1.0 (\`2026-12-30\`) com emendas **C1–C4** e **A1–A3**.
-          - \`module-hashes.json\` — hashes SHA-256 verificados no \`-Resume\` (**C1**).
+          - \`module-hashes.json\` — hashes SHA-256 verificados no \`-Resume\` (**C1**) e antes da remoção de MOTW pelo launcher \`Executar-Bootstrap.cmd\`.
           - \`SHA256SUMS.txt\` — somas de verificação dos artefatos desta release.
 
           ### Pendente (validação em VM Windows)
@@ -76,6 +77,7 @@ jobs:
         run: |
           if gh release view "${TAG}" > /dev/null 2>&1; then
             gh release upload "${TAG}" dist/* --clobber
+            gh release edit "${TAG}" --notes-file RELEASE_NOTES.md --prerelease
           else
             gh release create "${TAG}" dist/* \
               --title "Windows Post-Installer ${TAG}" \
