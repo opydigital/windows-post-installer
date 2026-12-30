@@ -4,7 +4,7 @@
 
 This repository provides a modular set of **Windows PowerShell 5.1 (64-bit, `FullLanguage`)** scripts that configure clean installations of Windows LTSC 2021 (`19044`) and Windows LTSC 2024 (`26100` and `26200`). It rebuilds the UWP provisioning layer, installs legacy runtimes, sets up the Xbox and PC Game Pass ecosystem, and adds video and image codecs. On consumer or standard enterprise editions (`19045` and `22631+`), the same pipeline runs in repair mode when the Microsoft Store is missing or broken.
 
-To start by double-clicking or from the command line, run [`Executar-Bootstrap.cmd`](Executar-Bootstrap.cmd). The launcher requests administrator elevation (UAC), verifies the SHA-256 hash of every module before removing the download mark, and starts [`Bootstrap-LTSC.ps1`](Bootstrap-LTSC.ps1) without permanently changing the Windows execution policy.
+To start by double-clicking or from the command line, run [`Run-Bootstrap.cmd`](Run-Bootstrap.cmd). The launcher requests administrator elevation (UAC), verifies the SHA-256 hash of every module before removing the download mark, and starts [`Bootstrap-LTSC.ps1`](Bootstrap-LTSC.ps1) without permanently changing the Windows execution policy.
 
 ## Scope and boundaries
 
@@ -17,7 +17,7 @@ To start by double-clicking or from the command line, run [`Executar-Bootstrap.c
 ### Running directly on Windows (recommended)
 
 1. Download and extract the release archive to a local folder.
-2. Double-click `Executar-Bootstrap.cmd` or run it from Command Prompt.
+2. Double-click `Run-Bootstrap.cmd` or run it from Command Prompt.
 3. Approve the administrator permission prompt (UAC) when Windows displays it.
 4. Wait for the process to finish. On `N` editions, the pipeline installs the Media Feature Pack, requests a reboot, and resumes automatically at the next sign-in **of the same administrator account**.
 
@@ -26,16 +26,16 @@ Logs, the final JSON report, and the state file (`state.json`) are stored in `%P
 To simulate all steps without modifying files, the registry, or services:
 
 ```cmd
-Executar-Bootstrap.cmd -DryRun
+Run-Bootstrap.cmd -DryRun
 ```
 
 To forward parameters directly to the main script:
 
 ```cmd
-Executar-Bootstrap.cmd -FixServices -IncludeOptional
+Run-Bootstrap.cmd -FixServices -IncludeOptional
 ```
 
-The launcher invokes 64-bit Windows PowerShell 5.1 with `-ExecutionPolicy RemoteSigned` to avoid unrestricted bypass policies. If a Group Policy (`AllSigned`) blocks unsigned scripts, sign the modules with `tools\Sign-Modulos.ps1`.
+The launcher invokes 64-bit Windows PowerShell 5.1 with `-ExecutionPolicy RemoteSigned` to avoid unrestricted bypass policies. If a Group Policy (`AllSigned`) blocks unsigned scripts, sign the modules with `tools\Sign-Modules.ps1`.
 
 ### Running directly from PowerShell
 
@@ -74,32 +74,32 @@ The launcher invokes 64-bit Windows PowerShell 5.1 with `-ExecutionPolicy Remote
 ## Repository layout
 
 ```text
-├── Executar-Bootstrap.cmd          # UAC launcher with pre-MOTW SHA-256 check and PS 5.1 RemoteSigned
+├── Run-Bootstrap.cmd          # UAC launcher with pre-MOTW SHA-256 check and PS 5.1 RemoteSigned
 ├── Bootstrap-LTSC.ps1              # CLI orchestrator and state machine
 ├── manifest/
 │   ├── manifest.json               # Frozen v1.0 manifest (2026-12-30) with amendments C1-C4 and A1-A3
 │   └── module-hashes.json          # SHA-256 hashes verified on resume (amendment C1)
 ├── src/
 │   ├── Core/
-│   │   ├── CodigosSaida.ps1        # Exit codes 0..10 (C4) and Softhe/Store-LTSC v1.1.3 mapping (7.1)
-│   │   ├── ProvedorSistema.ps1     # Injectable Windows API abstraction for cross-platform tests
+│   │   ├── ExitCodes.ps1        # Exit codes 0..10 (C4) and Softhe/Store-LTSC v1.1.3 mapping (7.1)
+│   │   ├── SystemProvider.ps1     # Injectable Windows API abstraction for cross-platform tests
 │   │   ├── Logging.ps1             # Structured JSONL log, transcript, and AppXDeployment-Server collector
-│   │   ├── ContratoEtapa.ps1       # detect -> act -> verify -> log step contract and HRESULT parser
-│   │   ├── DeteccaoSistema.ps1     # Registry reader (build, EditionID, N edition, and UWP branch)
-│   │   ├── MaquinaEstados.ps1      # Atomic state.json, C1 ACL, scheduled task or RunOnce (C2), and anti-loop
-│   │   ├── DownloadVerificacao.ps1 # Pinned host, SHA-256, signaturePolicy, post-hash MOTW, and offline mode
-│   │   ├── ElevacaoSystem.ps1      # Ephemeral NT AUTHORITY\SYSTEM elevation for Gaming Services repair (7.3)
-│   │   ├── ClienteStoreCdn.ps1     # DisplayCatalog v7, FE3 CDN, winget license, C3, and 7.9 HRESULTs
-│   │   └── AdaptadorStoreLtsc.ps1  # SHA-256-verified adapter for Softhe/Store-LTSC v1.1.3
+│   │   ├── StepContract.ps1       # detect -> act -> verify -> log step contract and HRESULT parser
+│   │   ├── SystemDetection.ps1     # Registry reader (build, EditionID, N edition, and UWP branch)
+│   │   ├── StateMachine.ps1      # Atomic state.json, C1 ACL, scheduled task or RunOnce (C2), and anti-loop
+│   │   ├── DownloadVerification.ps1 # Pinned host, SHA-256, signaturePolicy, post-hash MOTW, and offline mode
+│   │   ├── SystemElevation.ps1      # Ephemeral NT AUTHORITY\SYSTEM elevation for Gaming Services repair (7.3)
+│   │   ├── StoreCdnClient.ps1     # DisplayCatalog v7, FE3 CDN, winget license, C3, and 7.9 HRESULTs
+│   │   └── StoreLtscAdapter.ps1  # SHA-256-verified adapter for Softhe/Store-LTSC v1.1.3
 │   └── Phases/
 │       ├── F0-Preflight.ps1        # System check, privilege, 10 services (C2), policies, clock, and A1
 │       ├── F1-UwpBase.ps1          # Store, Purchase App, App Installer with XML license, and XboxIdentity
 │       ├── F2-Runtimes.ps1         # VC++ AIO, NetFx3, .NET 4.8, .NET 10 (A3), DirectX, and MFP (N)
 │       ├── F3-Xbox.ps1             # Inbox _cw5n1h2txyewy apps, wlidsvc, TokenBroker, Gaming Services, and Xbox
 │       ├── F4-Codecs.ps1           # Free OEM HEVC, AV1, VP9, WebMedia, WebP, HEIF, Raw, and fallbacks
-│       └── F5-Validacao.ps1        # Final matrix, Xbox services, 24-hour events, and JSON report (A2)
+│       └── F5-Validation.ps1        # Final matrix, Xbox services, 24-hour events, and JSON report (A2)
 ├── tools/
-│   └── Sign-Modulos.ps1            # Authenticode signing for .ps1 and .psm1 modules
+│   └── Sign-Modules.ps1            # Authenticode signing for .ps1 and .psm1 modules
 └── tests/
     └── Run-Tests.ps1               # Isolated suite covering AST, PS 5.1, guardrails, and section 10 matrix
 ```
@@ -120,7 +120,7 @@ The launcher invokes 64-bit Windows PowerShell 5.1 with `-ExecutionPolicy Remote
 | `9` | Reboot required; resume armed |
 | `10` | Partially completed; repair pending |
 
-`ConvertFrom-StoreLtscExitCode` in `src/Core/CodigosSaida.ps1` maps `Softhe/Store-LTSC v1.1.3` exit codes `0–9` to the table above while preserving `UpstreamExitCode` in the JSONL log.
+`ConvertFrom-StoreLtscExitCode` in `src/Core/ExitCodes.ps1` maps `Softhe/Store-LTSC v1.1.3` exit codes `0–9` to the table above while preserving `UpstreamExitCode` in the JSONL log.
 
 ## Operational amendments and policies
 
@@ -159,10 +159,10 @@ For environments governed by policies requiring signed scripts:
 
 ```powershell
 # Enterprise certificate
-.\tools\Sign-Modulos.ps1 -Thumbprint <THUMBPRINT>
+.\tools\Sign-Modules.ps1 -Thumbprint <THUMBPRINT>
 
 # Self-signed lab certificate
-.\tools\Sign-Modulos.ps1 -GerarCertificadoLaboratorio
+.\tools\Sign-Modules.ps1 -NewLabCertificate
 ```
 
 ## Automated tests and manual VM validation

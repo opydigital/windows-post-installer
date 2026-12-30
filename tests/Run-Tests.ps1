@@ -194,10 +194,10 @@ Assert-Verdadeiro ($violacoes.Count -eq 0) 'Guardrails negativos (nomes proibido
 # ==============================================================================
 # Carregar módulos Core e Phases para T2 e T3 (com ProvedorSistema mockável)
 # ==============================================================================
-foreach ($m in @('CodigosSaida.ps1', 'ProvedorSistema.ps1', 'Logging.ps1', 'ContratoEtapa.ps1', 'DeteccaoSistema.ps1', 'MaquinaEstados.ps1', 'DownloadVerificacao.ps1', 'ElevacaoSystem.ps1', 'ClienteStoreCdn.ps1', 'AdaptadorStoreLtsc.ps1')) {
+foreach ($m in @('Localization.ps1', 'ExitCodes.ps1', 'SystemProvider.ps1', 'Logging.ps1', 'StepContract.ps1', 'SystemDetection.ps1', 'StateMachine.ps1', 'DownloadVerification.ps1', 'SystemElevation.ps1', 'StoreCdnClient.ps1', 'StoreLtscAdapter.ps1')) {
     . ([System.IO.Path]::Combine($RaizRepo, 'src', 'Core', $m))
 }
-foreach ($f in @('F0-Preflight.ps1', 'F1-UwpBase.ps1', 'F2-Runtimes.ps1', 'F3-Xbox.ps1', 'F4-Codecs.ps1', 'F5-Validacao.ps1')) {
+foreach ($f in @('F0-Preflight.ps1', 'F1-UwpBase.ps1', 'F2-Runtimes.ps1', 'F3-Xbox.ps1', 'F4-Codecs.ps1', 'F5-Validation.ps1')) {
     . ([System.IO.Path]::Combine($RaizRepo, 'src', 'Phases', $f))
 }
 
@@ -799,7 +799,30 @@ function New-MockAmbiente {
 # ==============================================================================
 Write-Host "`n=== T2: Contratos Core ===" -ForegroundColor Cyan
 
-Assert-Igual 'Falha de instalação/registro AppX ou erro fatal com contexto' (Get-DescricaoCodigoSaida -Codigo 7) 'C4: rótulo atualizado do exit 7'
+# Localization (en-US default, [1] en-US / [2] pt-BR) and Run-Bootstrap.cmd
+$cmdPath = [System.IO.Path]::Combine($RaizRepo, 'Run-Bootstrap.cmd')
+Assert-Verdadeiro (Test-Path -LiteralPath $cmdPath) 'Run-Bootstrap.cmd exists'
+if (Test-Path -LiteralPath $cmdPath) {
+    $cmdBytes = [System.IO.File]::ReadAllBytes($cmdPath)
+    $cmdHasBom = ($cmdBytes.Length -ge 3 -and $cmdBytes[0] -eq 0xEF -and $cmdBytes[1] -eq 0xBB -or $false)
+    if ($cmdBytes.Length -ge 3) { $cmdHasBom = ($cmdBytes[0] -eq 0xEF -and $cmdBytes[1] -eq 0xBB -and $cmdBytes[2] -eq 0xBF) }
+    $cmdText = [System.Text.Encoding]::UTF8.GetString($cmdBytes)
+    Assert-Verdadeiro (-not $cmdHasBom) 'Run-Bootstrap.cmd has no UTF-8 BOM'
+    Assert-Verdadeiro ($cmdText -match 'RemoteSigned') 'Run-Bootstrap.cmd uses RemoteSigned'
+    Assert-Verdadeiro ($cmdText -match 'RunAs') 'Run-Bootstrap.cmd requests UAC elevation'
+    Assert-Verdadeiro ($cmdText -notmatch '-ExecutionPolicy\s+Bypass') 'Run-Bootstrap.cmd does not use Bypass'
+}
+
+Assert-Igual 'en-US' (Get-OperatorLanguage) 'Default operator language is en-US'
+Assert-Igual 'AppX install/registration failure or fatal error with context' (Get-ExitCodeDescription -Code 7) 'C4: updated exit 7 label (en-US)'
+Assert-Igual 'pt-BR' (Select-OperatorLanguage -ExplicitLanguage 'pt-BR') 'Select-OperatorLanguage honors explicit pt-BR'
+Assert-Igual 'Falha de instalação/registro AppX ou erro fatal com contexto' (Get-ExitCodeDescription -Code 7) 'C4: updated exit 7 label (pt-BR)'
+Assert-Igual 'en-US' (Select-OperatorLanguage -SavedLanguage 'en-US') 'Select-OperatorLanguage honors saved state en-US'
+Assert-Igual 'en-US' (Select-OperatorLanguage -ReadInput { param($p) return '1' }) 'Interactive prompt choice 1 selects en-US'
+Assert-Igual 'pt-BR' (Select-OperatorLanguage -ReadInput { param($p) return '2' }) 'Interactive prompt choice 2 selects pt-BR'
+Assert-Igual 'en-US' (Select-OperatorLanguage -ReadInput { param($p) return '' }) 'Interactive prompt empty input defaults to en-US'
+Assert-Igual 'en-US' (Select-OperatorLanguage -NonInteractive) 'Non-interactive mode defaults to en-US'
+Set-OperatorLanguage -Language 'en-US'
 $map0 = ConvertFrom-StoreLtscExitCode -CodigoStoreLtsc 0
 Assert-Igual 0 $map0.CodigoSaida 'Store-LTSC 0 -> 0'
 Assert-Igual 0 $map0.UpstreamExitCode 'C4: UpstreamExitCode preservado (0)'

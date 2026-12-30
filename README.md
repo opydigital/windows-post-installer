@@ -4,7 +4,7 @@
 
 Este repositório reúne um conjunto modular de scripts em **Windows PowerShell 5.1 (64 bits, `FullLanguage`)** que prepara instalações limpas do Windows LTSC 2021 (`19044`) e do Windows LTSC 2024 (`26100` e `26200`). O processo reconstrói a camada de provisionamento UWP, instala runtimes legados, configura o ecossistema Xbox e PC Game Pass e adiciona codecs de vídeo e imagem. Em edições domésticas ou corporativas comuns (`19045` e `22631+`), o mesmo fluxo atua em modo de reparo quando a Microsoft Store está ausente ou corrompida.
 
-Para iniciar com um duplo clique ou pela linha de comando, execute [`Executar-Bootstrap.cmd`](Executar-Bootstrap.cmd). O arquivo solicita elevação de administrador (UAC), valida a integridade SHA-256 dos módulos antes de desbloquear a marca de download e inicia o [`Bootstrap-LTSC.ps1`](Bootstrap-LTSC.ps1) sem exigir alteração permanente na política de execução do Windows.
+Para iniciar com um duplo clique ou pela linha de comando, execute [`Run-Bootstrap.cmd`](Run-Bootstrap.cmd). O arquivo solicita elevação de administrador (UAC), valida a integridade SHA-256 dos módulos antes de desbloquear a marca de download e inicia o [`Bootstrap-LTSC.ps1`](Bootstrap-LTSC.ps1) sem exigir alteração permanente na política de execução do Windows.
 
 ## Escopo e limites
 
@@ -17,7 +17,7 @@ Para iniciar com um duplo clique ou pela linha de comando, execute [`Executar-Bo
 ### Para uso direto no Windows (recomendado)
 
 1. Baixe e extraia o pacote da release em uma pasta local.
-2. Execute `Executar-Bootstrap.cmd` com duplo clique ou pelo prompt de comando.
+2. Execute `Run-Bootstrap.cmd` com duplo clique ou pelo prompt de comando.
 3. Confirme o pedido de permissão de administrador (UAC) quando o Windows exibi-lo.
 4. Aguarde a conclusão. Se o computador for uma edição `N`, o processo instalará o Media Feature Pack, pedirá reinicialização e retomará automaticamente no próximo logon **da mesma conta administradora**.
 
@@ -26,16 +26,16 @@ Os logs, o relatório JSON final e o arquivo de estado (`state.json`) ficam em `
 Para simular as etapas sem alterar arquivos, registro ou serviços:
 
 ```cmd
-Executar-Bootstrap.cmd -DryRun
+Run-Bootstrap.cmd -DryRun
 ```
 
 Para repassar opções diretamente ao script principal:
 
 ```cmd
-Executar-Bootstrap.cmd -FixServices -IncludeOptional
+Run-Bootstrap.cmd -FixServices -IncludeOptional
 ```
 
-O inicializador abre o Windows PowerShell 5.1 de 64 bits com `-ExecutionPolicy RemoteSigned`, sem adotar políticas de contorno irrestrito. Quando uma diretiva de grupo (`AllSigned`) impedir scripts sem assinatura, assine os módulos com `tools\Sign-Modulos.ps1`.
+O inicializador abre o Windows PowerShell 5.1 de 64 bits com `-ExecutionPolicy RemoteSigned`, sem adotar políticas de contorno irrestrito. Quando uma diretiva de grupo (`AllSigned`) impedir scripts sem assinatura, assine os módulos com `tools\Sign-Modules.ps1`.
 
 ### Execução direta via PowerShell
 
@@ -74,32 +74,32 @@ O inicializador abre o Windows PowerShell 5.1 de 64 bits com `-ExecutionPolicy R
 ## Estrutura do repositório
 
 ```text
-├── Executar-Bootstrap.cmd          # Inicializador UAC com validação SHA-256 pré-MOTW e PS 5.1 RemoteSigned
+├── Run-Bootstrap.cmd          # Inicializador UAC com validação SHA-256 pré-MOTW e PS 5.1 RemoteSigned
 ├── Bootstrap-LTSC.ps1              # Orquestrador CLI e máquina de estados
 ├── manifest/
 │   ├── manifest.json               # Manifesto congelado v1.0 (2026-12-30) com emendas C1-C4 e A1-A3
 │   └── module-hashes.json          # Hashes SHA-256 verificados na retomada (emenda C1)
 ├── src/
 │   ├── Core/
-│   │   ├── CodigosSaida.ps1        # Códigos 0..10 (C4) e conversão de Softhe/Store-LTSC v1.1.3 (7.1)
-│   │   ├── ProvedorSistema.ps1     # Abstração injetável de APIs Windows para testes multiplataforma
+│   │   ├── ExitCodes.ps1        # Códigos 0..10 (C4) e conversão de Softhe/Store-LTSC v1.1.3 (7.1)
+│   │   ├── SystemProvider.ps1     # Abstração injetável de APIs Windows para testes multiplataforma
 │   │   ├── Logging.ps1             # Log JSONL estruturado, transcrição e coleta AppXDeployment-Server
-│   │   ├── ContratoEtapa.ps1       # Fluxo detectar -> agir -> verificar -> registrar e leitura de HRESULT
-│   │   ├── DeteccaoSistema.ps1     # Leitura do Registro (build, EditionID, edição N e ramo UWP)
-│   │   ├── MaquinaEstados.ps1      # state.json atômico, ACL C1, tarefa ou RunOnce (C2) e antiloop
-│   │   ├── DownloadVerificacao.ps1 # Host fixado, SHA-256, signaturePolicy, MOTW pós-hash e modo offline
-│   │   ├── ElevacaoSystem.ps1      # Elevação efêmera NT AUTHORITY\SYSTEM para reparo do Gaming Services (7.3)
-│   │   ├── ClienteStoreCdn.ps1     # DisplayCatalog v7, CDN FE3, licença winget, C3 e HRESULTs 7.9
-│   │   └── AdaptadorStoreLtsc.ps1  # Adaptador com SHA-256 verificado para Softhe/Store-LTSC v1.1.3
+│   │   ├── StepContract.ps1       # Fluxo detectar -> agir -> verificar -> registrar e leitura de HRESULT
+│   │   ├── SystemDetection.ps1     # Leitura do Registro (build, EditionID, edição N e ramo UWP)
+│   │   ├── StateMachine.ps1      # state.json atômico, ACL C1, tarefa ou RunOnce (C2) e antiloop
+│   │   ├── DownloadVerification.ps1 # Host fixado, SHA-256, signaturePolicy, MOTW pós-hash e modo offline
+│   │   ├── SystemElevation.ps1      # Elevação efêmera NT AUTHORITY\SYSTEM para reparo do Gaming Services (7.3)
+│   │   ├── StoreCdnClient.ps1     # DisplayCatalog v7, CDN FE3, licença winget, C3 e HRESULTs 7.9
+│   │   └── StoreLtscAdapter.ps1  # Adaptador com SHA-256 verificado para Softhe/Store-LTSC v1.1.3
 │   └── Phases/
 │       ├── F0-Preflight.ps1        # Sistema, privilégio, 10 serviços (C2), políticas, relógio e A1
 │       ├── F1-UwpBase.ps1          # Store, Purchase App, App Installer com licença XML e XboxIdentity
 │       ├── F2-Runtimes.ps1         # VC++ AIO, NetFx3, .NET 4.8, .NET 10 (A3), DirectX e MFP (N)
 │       ├── F3-Xbox.ps1             # Apps internos _cw5n1h2txyewy, wlidsvc, TokenBroker, Gaming Services e Xbox
 │       ├── F4-Codecs.ps1           # HEVC OEM sem compra, AV1, VP9, WebMedia, WebP, HEIF, Raw e alternativas
-│       └── F5-Validacao.ps1        # Matriz final, serviços Xbox, eventos de 24 h e relatório JSON (A2)
+│       └── F5-Validation.ps1        # Matriz final, serviços Xbox, eventos de 24 h e relatório JSON (A2)
 ├── tools/
-│   └── Sign-Modulos.ps1            # Assinatura Authenticode dos módulos .ps1 e .psm1
+│   └── Sign-Modules.ps1            # Assinatura Authenticode dos módulos .ps1 e .psm1
 └── tests/
     └── Run-Tests.ps1               # Suíte isolada de AST, PS 5.1, guardrails e matriz da seção 10
 ```
@@ -120,7 +120,7 @@ O inicializador abre o Windows PowerShell 5.1 de 64 bits com `-ExecutionPolicy R
 | `9` | Reinício necessário com retomada armada |
 | `10` | Concluído parcialmente, com reparo pendente |
 
-A função `ConvertFrom-StoreLtscExitCode`, em `src/Core/CodigosSaida.ps1`, converte os códigos `0–9` do projeto `Softhe/Store-LTSC v1.1.3` para a tabela acima e preserva `UpstreamExitCode` no log JSONL.
+A função `ConvertFrom-StoreLtscExitCode`, em `src/Core/ExitCodes.ps1`, converte os códigos `0–9` do projeto `Softhe/Store-LTSC v1.1.3` para a tabela acima e preserva `UpstreamExitCode` no log JSONL.
 
 ## Emendas e políticas operacionais
 
@@ -159,10 +159,10 @@ Para ambientes sujeitos a diretivas que exigem scripts assinados:
 
 ```powershell
 # Certificado corporativo
-.\tools\Sign-Modulos.ps1 -Thumbprint <THUMBPRINT>
+.\tools\Sign-Modules.ps1 -Thumbprint <THUMBPRINT>
 
 # Certificado autoassinado de laboratório
-.\tools\Sign-Modulos.ps1 -GerarCertificadoLaboratorio
+.\tools\Sign-Modules.ps1 -NewLabCertificate
 ```
 
 ## Testes automatizados e validação manual em VM

@@ -36,7 +36,7 @@ jobs:
           PKG_NAME="windows-post-installer-${TAG}.zip"
           mkdir -p dist
           zip -r "dist/${PKG_NAME}" \
-            Executar-Bootstrap.cmd \
+            Run-Bootstrap.cmd \
             Bootstrap-LTSC.ps1 \
             README.md \
             README.en-US.md \
@@ -54,21 +54,22 @@ jobs:
           TAG: ${{ inputs.tag || github.ref_name }}
         run: |
           cat << EOF > RELEASE_NOTES.md
-          ## Pré-release inicial — Pipeline PowerShell Modular (F0–F5)
+          ## Pre-release — Modular PowerShell Pipeline (F0–F5)
 
-          Versão inicial do bootstrap pós-instalação para Windows LTSC (\`19044\` / \`26100\` / \`26200\`) e reparo de camada UWP (\`19045\` / \`22631+\`).
+          Windows LTSC post-install bootstrap (\`19044\` / \`26100\` / \`26200\`) and UWP layer repair (\`19045\` / \`22631+\`).
+          All code, filenames, comments, and default runtime messages follow **en-US**. At interactive startup, the operator chooses \`[1] en-US\` or \`[2] pt-BR\`.
 
-          > **Nota sobre compilação:** este pré-release contém o **pipeline PowerShell modular** empacotado (com manifesto congelado e hashes SHA-256). O executável compilado em C# (**Etapa 5**) ainda está pendente de proposta e aprovação após validação em VM Windows.
+          > **Build note:** this pre-release packages the **modular PowerShell pipeline** (with frozen manifest and SHA-256 hashes). The compiled C# executable (**Stage 5**) is pending proposal and approval after VM validation.
 
-          ### Conteúdo incluído
-          - \`windows-post-installer-${TAG}.zip\` — \`Executar-Bootstrap.cmd\`, \`Bootstrap-LTSC.ps1\`, \`src/Core/\`, \`src/Phases/\`, \`manifest/\`, \`tools/Sign-Modulos.ps1\` e \`README.md\`.
-          - \`manifest.json\` — manifesto congelado v1.0 (\`2026-12-30\`) com emendas **C1–C4** e **A1–A3**.
-          - \`module-hashes.json\` — hashes SHA-256 verificados no \`-Resume\` (**C1**) e antes da remoção de MOTW pelo launcher \`Executar-Bootstrap.cmd\`.
-          - \`SHA256SUMS.txt\` — somas de verificação dos artefatos desta release.
+          ### Included assets
+          - \`windows-post-installer-${TAG}.zip\` — \`Run-Bootstrap.cmd\`, \`Bootstrap-LTSC.ps1\`, \`src/Core/\`, \`src/Phases/\`, \`manifest/\`, \`tools/Sign-Modules.ps1\`, \`README.md\`, and \`README.en-US.md\`.
+          - \`manifest.json\` — frozen v1.0 manifest (\`2026-12-30\`) with amendments **C1–C4** and **A1–A3**.
+          - \`module-hashes.json\` — SHA-256 hashes verified during \`-Resume\` (**C1**) and before MOTW removal by \`Run-Bootstrap.cmd\`.
+          - \`SHA256SUMS.txt\` — checksums for all assets in this release.
 
-          ### Pendente (validação em VM Windows)
-          - Matriz completa da seção 10 em Windows PowerShell 5.1 (incluindo logon de conta distinta no gate de reinício e smoke test do \`VisualCppRedist_AIO_*.exe\`).
-          - Login manual Xbox/Game Pass e captura do Game Bar com codificador de hardware.
+          ### Pending (Windows VM validation)
+          - Full Section 10 matrix on Windows PowerShell 5.1 (including different-account sign-in at the reboot gate and real \`VisualCppRedist_AIO_*.exe\` test).
+          - Manual Xbox/Game Pass sign-in and Game Bar hardware-encoder capture.
           EOF
 
       - name: Publicar (ou atualizar) pré-release no GitHub
