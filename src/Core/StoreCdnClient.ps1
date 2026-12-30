@@ -274,7 +274,13 @@ function Get-Fe3UrlDownload {
         $digest = $loc.GetElementsByTagName('FileDigest') | Select-Object -First 1
         $url = $loc.GetElementsByTagName('Url') | Select-Object -First 1
         if ($digest -and $url -and $digest.InnerText -eq $PacoteFe3.Sha1Base64) {
-            return [string]$url.InnerText
+            $dlUrl = [string]$url.InnerText
+            # FE3 returns http:// for Microsoft delivery CDN hosts. Upgrade to HTTPS; the
+            # SHA-256 and Authenticode checks still gate execution/installation.
+            if ($dlUrl -match '^http://[^/]*\.delivery\.mp\.microsoft\.com/') {
+                $dlUrl = 'https://' + $dlUrl.Substring(7)
+            }
+            return $dlUrl
         }
     }
     throw "Nenhuma URL de download retornada pelo FE3 para $($PacoteFe3.Moniker)."

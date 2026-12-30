@@ -891,7 +891,17 @@ function Invoke-ComandoInterno {
 
     $proc = New-Object System.Diagnostics.Process
     $proc.StartInfo = $psi
-    $null = $proc.Start()
+    try {
+        $null = $proc.Start()
+    }
+    catch {
+        # Executable missing (e.g. winget.exe on a clean LTSC image): report instead of throwing.
+        return [pscustomobject]@{
+            ExitCode = -2
+            StdOut   = ''
+            StdErr   = "Unable to start '$Arquivo': $($_.Exception.Message)"
+        }
+    }
 
     $stdoutTask = $proc.StandardOutput.ReadToEndAsync()
     $stderrTask = $proc.StandardError.ReadToEndAsync()
