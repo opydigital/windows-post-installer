@@ -1,142 +1,143 @@
-# Bootstrap pós-instalação para Windows LTSC (v1.0)
+# Windows LTSC Post-Install Bootstrap (v1.0)
 
-**Idioma:** Português (BR) | [English (US)](README.en-US.md)
+**Language:** English (US) | [Português (BR)](README.pt-BR.md)
 
-Este repositório reúne um conjunto modular de scripts em **Windows PowerShell 5.1 (64 bits, `FullLanguage`)** que prepara instalações limpas do Windows LTSC 2021 (`19044`) e do Windows LTSC 2024 (`26100` e `26200`). O processo reconstrói a camada de provisionamento UWP, instala runtimes legados, configura o ecossistema Xbox e PC Game Pass e adiciona codecs de vídeo e imagem. Em edições domésticas ou corporativas comuns (`19045` e `22631+`), o mesmo fluxo atua em modo de reparo quando a Microsoft Store está ausente ou corrompida.
+This repository provides a modular set of **Windows PowerShell 5.1 (64-bit, `FullLanguage`)** scripts that configure clean installations of Windows LTSC 2021 (`19044`) and Windows LTSC 2024 (`26100` and `26200`). It rebuilds the UWP provisioning layer, installs legacy runtimes, sets up the Xbox and PC Game Pass ecosystem, and adds video and image codecs. On consumer or standard enterprise editions (`19045` and `22631+`), the same pipeline runs in repair mode when the Microsoft Store is missing or broken.
 
-Para iniciar com um duplo clique ou pela linha de comando, execute [`Run-Bootstrap.cmd`](Run-Bootstrap.cmd). O arquivo solicita elevação de administrador (UAC), valida a integridade SHA-256 dos módulos antes de desbloquear a marca de download e inicia o [`Bootstrap-LTSC.ps1`](Bootstrap-LTSC.ps1) sem exigir alteração permanente na política de execução do Windows.
+To start by double-clicking or from the command line, run [`Run-Bootstrap.cmd`](Run-Bootstrap.cmd). The launcher requests administrator elevation (UAC), verifies the SHA-256 hash of every module before removing the download mark, and starts [`Bootstrap-LTSC.ps1`](Bootstrap-LTSC.ps1) without permanently changing the Windows execution policy.
 
-## Escopo e limites
+## Scope and boundaries
 
-- **Suportado:** Windows 10 LTSC 2021 (`19044`), Windows 11 LTSC 2024 (`26100` e `26200`) e reparo de edições domésticas e comerciais (`19045` e `22631+`).
-- **Fora de escopo:** Windows 10 LTSC 2019 (`17763`, que encerra com código `2`), ativação ou licenciamento do Windows, criação de exclusões no Microsoft Defender ou em outros antivírus, instalação de drivers e execução do Windows Update.
-- **Idioma do projeto:** código, comentários, ajuda, logs e documentação principal em português do Brasil, com tradução obrigatória deste guia em inglês ([`README.en-US.md`](README.en-US.md)).
+- **Supported:** Windows 10 LTSC 2021 (`19044`), Windows 11 LTSC 2024 (`26100` and `26200`), and repair on consumer editions (`19045` and `22631+`).
+- **Out of scope:** Windows 10 LTSC 2019 (`17763`, which exits with code `2`), Windows activation or licensing, Microsoft Defender or antivirus exclusions, drivers, and Windows Update.
+- **Language standard:** all source code, filenames, comments, and default runtime logs follow **en-US**. When started interactively without `-Language`, the bootstrap asks the operator to pick `[1] en-US (English)` or `[2] pt-BR (Português)` (default `1`). The chosen language is stored in `state.json` and preserved across `-Resume`. See [`README.pt-BR.md`](README.pt-BR.md) for the Brazilian Portuguese guide (ACSA v0046c).
 
-## Início rápido
+## Quick start
 
-### Para uso direto no Windows (recomendado)
+### Running directly on Windows (recommended)
 
-1. Baixe e extraia o pacote da release em uma pasta local.
-2. Execute `Run-Bootstrap.cmd` com duplo clique ou pelo prompt de comando.
-3. Confirme o pedido de permissão de administrador (UAC) quando o Windows exibi-lo.
-4. Aguarde a conclusão. Se o computador for uma edição `N`, o processo instalará o Media Feature Pack, pedirá reinicialização e retomará automaticamente no próximo logon **da mesma conta administradora**.
+1. Download and extract the release archive to a local folder.
+2. Double-click `Run-Bootstrap.cmd` or run it from Command Prompt.
+3. Approve the administrator permission prompt (UAC) when Windows displays it.
+4. Choose `[1] en-US` or `[2] pt-BR` when prompted (press Enter for `en-US`).
+5. Wait for the process to finish. On `N` editions, the pipeline installs the Media Feature Pack, requests a reboot, and resumes automatically at the next sign-in **of the same administrator account**.
 
-Os logs, o relatório JSON final e o arquivo de estado (`state.json`) ficam em `%ProgramData%\WindowsPostInstaller\`.
+Logs, the final JSON report, and the state file (`state.json`) are stored in `%ProgramData%\WindowsPostInstaller\`.
 
-Para simular as etapas sem alterar arquivos, registro ou serviços:
+To simulate all steps without modifying files, the registry, or services:
 
 ```cmd
 Run-Bootstrap.cmd -DryRun
 ```
 
-Para repassar opções diretamente ao script principal:
+To forward parameters directly to the main script:
 
 ```cmd
 Run-Bootstrap.cmd -FixServices -IncludeOptional
 ```
 
-O inicializador abre o Windows PowerShell 5.1 de 64 bits com `-ExecutionPolicy RemoteSigned`, sem adotar políticas de contorno irrestrito. Quando uma diretiva de grupo (`AllSigned`) impedir scripts sem assinatura, assine os módulos com `tools\Sign-Modules.ps1`.
+The launcher invokes 64-bit Windows PowerShell 5.1 with `-ExecutionPolicy RemoteSigned` to avoid unrestricted bypass policies. If a Group Policy (`AllSigned`) blocks unsigned scripts, sign the modules with `tools\Sign-Modules.ps1`.
 
-### Execução direta via PowerShell
+### Running directly from PowerShell
 
 ```powershell
-# Simulação sem efeito colateral em disco, registro ou serviços
+# Simulate all steps with no disk, registry, or service changes
 .\Bootstrap-LTSC.ps1 -DryRun
 
-# Execução padrão online (VC++ usa /aiV /gm2; tarefa agendada C1 controla a retomada)
+# Default online run (VC++ uses /aiV /gm2; C1 scheduled task handles resume)
 .\Bootstrap-LTSC.ps1
 
-# Reabilitar serviços desativados (AppXSvc, wlidsvc, Schedule e afins) e incluir opcionais
+# Re-enable disabled services (AppXSvc, wlidsvc, Schedule, etc.) and include optional packages
 .\Bootstrap-LTSC.ps1 -FixServices -IncludeOptional
 
-# Incluir runtimes legados (VC++ /ai /gm2), .NET Desktop 10 fixado e alternativas LAV/Icaros
+# Include legacy runtimes (VC++ /ai /gm2), pinned .NET Desktop 10, and LAV/Icaros fallbacks
 .\Bootstrap-LTSC.ps1 -IncludeLegacyRuntimes -InstallDotNetDesktop -EnableCodecFallback
 
-# Selecionar o mecanismo alternativo Softhe/Store-LTSC v1.1.3 na fase F1
+# Use the alternative Softhe/Store-LTSC v1.1.3 backend for phase F1
 .\Bootstrap-LTSC.ps1 -F1Backend StoreLtsc
 
-# Baixar e exportar um pacote offline validado em uma máquina conectada
+# Download and export a verified offline bundle on a connected machine
 .\Bootstrap-LTSC.ps1 -DownloadOnly -ExportOffline D:\LTSC-Offline
 
-# Executar em máquina isolada a partir do pacote offline
+# Run on an isolated machine from the offline bundle
 .\Bootstrap-LTSC.ps1 -Offline -Source D:\LTSC-Offline
 
-# Controlar o reinício manualmente e retomar depois
+# Handle the reboot manually and resume later
 .\Bootstrap-LTSC.ps1 -NoReboot
 .\Bootstrap-LTSC.ps1 -Resume
 
-# Optar por RunOnce (emite aviso sobre UAC) ou contornar políticas temporariamente
+# Opt in to RunOnce (logs a UAC warning) or temporarily override blocking policies
 .\Bootstrap-LTSC.ps1 -ResumeMode RunOnce
 .\Bootstrap-LTSC.ps1 -AllowPolicyOverride
 .\Bootstrap-LTSC.ps1 -RevertPolicies
 ```
 
-## Estrutura do repositório
+## Repository layout
 
 ```text
-├── Run-Bootstrap.cmd          # Inicializador UAC com validação SHA-256 pré-MOTW e PS 5.1 RemoteSigned
-├── Bootstrap-LTSC.ps1              # Orquestrador CLI e máquina de estados
+├── Run-Bootstrap.cmd          # UAC launcher with pre-MOTW SHA-256 check and PS 5.1 RemoteSigned
+├── Bootstrap-LTSC.ps1              # CLI orchestrator and state machine
 ├── manifest/
-│   ├── manifest.json               # Manifesto congelado v1.0 (2026-12-30) com emendas C1-C4 e A1-A3
-│   └── module-hashes.json          # Hashes SHA-256 verificados na retomada (emenda C1)
+│   ├── manifest.json               # Frozen v1.0 manifest (2026-12-30) with amendments C1-C4 and A1-A3
+│   └── module-hashes.json          # SHA-256 hashes verified on resume (amendment C1)
 ├── src/
 │   ├── Core/
-│   │   ├── ExitCodes.ps1        # Códigos 0..10 (C4) e conversão de Softhe/Store-LTSC v1.1.3 (7.1)
-│   │   ├── SystemProvider.ps1     # Abstração injetável de APIs Windows para testes multiplataforma
-│   │   ├── Logging.ps1             # Log JSONL estruturado, transcrição e coleta AppXDeployment-Server
-│   │   ├── StepContract.ps1       # Fluxo detectar -> agir -> verificar -> registrar e leitura de HRESULT
-│   │   ├── SystemDetection.ps1     # Leitura do Registro (build, EditionID, edição N e ramo UWP)
-│   │   ├── StateMachine.ps1      # state.json atômico, ACL C1, tarefa ou RunOnce (C2) e antiloop
-│   │   ├── DownloadVerification.ps1 # Host fixado, SHA-256, signaturePolicy, MOTW pós-hash e modo offline
-│   │   ├── SystemElevation.ps1      # Elevação efêmera NT AUTHORITY\SYSTEM para reparo do Gaming Services (7.3)
-│   │   ├── StoreCdnClient.ps1     # DisplayCatalog v7, CDN FE3, licença winget, C3 e HRESULTs 7.9
-│   │   └── StoreLtscAdapter.ps1  # Adaptador com SHA-256 verificado para Softhe/Store-LTSC v1.1.3
+│   │   ├── ExitCodes.ps1        # Exit codes 0..10 (C4) and Softhe/Store-LTSC v1.1.3 mapping (7.1)
+│   │   ├── SystemProvider.ps1     # Injectable Windows API abstraction for cross-platform tests
+│   │   ├── Logging.ps1             # Structured JSONL log, transcript, and AppXDeployment-Server collector
+│   │   ├── StepContract.ps1       # detect -> act -> verify -> log step contract and HRESULT parser
+│   │   ├── SystemDetection.ps1     # Registry reader (build, EditionID, N edition, and UWP branch)
+│   │   ├── StateMachine.ps1      # Atomic state.json, C1 ACL, scheduled task or RunOnce (C2), and anti-loop
+│   │   ├── DownloadVerification.ps1 # Pinned host, SHA-256, signaturePolicy, post-hash MOTW, and offline mode
+│   │   ├── SystemElevation.ps1      # Ephemeral NT AUTHORITY\SYSTEM elevation for Gaming Services repair (7.3)
+│   │   ├── StoreCdnClient.ps1     # DisplayCatalog v7, FE3 CDN, winget license, C3, and 7.9 HRESULTs
+│   │   └── StoreLtscAdapter.ps1  # SHA-256-verified adapter for Softhe/Store-LTSC v1.1.3
 │   └── Phases/
-│       ├── F0-Preflight.ps1        # Sistema, privilégio, 10 serviços (C2), políticas, relógio e A1
-│       ├── F1-UwpBase.ps1          # Store, Purchase App, App Installer com licença XML e XboxIdentity
-│       ├── F2-Runtimes.ps1         # VC++ AIO, NetFx3, .NET 4.8, .NET 10 (A3), DirectX e MFP (N)
-│       ├── F3-Xbox.ps1             # Apps internos _cw5n1h2txyewy, wlidsvc, TokenBroker, Gaming Services e Xbox
-│       ├── F4-Codecs.ps1           # HEVC OEM sem compra, AV1, VP9, WebMedia, WebP, HEIF, Raw e alternativas
-│       └── F5-Validation.ps1        # Matriz final, serviços Xbox, eventos de 24 h e relatório JSON (A2)
+│       ├── F0-Preflight.ps1        # System check, privilege, 10 services (C2), policies, clock, and A1
+│       ├── F1-UwpBase.ps1          # Store, Purchase App, App Installer with XML license, and XboxIdentity
+│       ├── F2-Runtimes.ps1         # VC++ AIO, NetFx3, .NET 4.8, .NET 10 (A3), DirectX, and MFP (N)
+│       ├── F3-Xbox.ps1             # Inbox _cw5n1h2txyewy apps, wlidsvc, TokenBroker, Gaming Services, and Xbox
+│       ├── F4-Codecs.ps1           # Free OEM HEVC, AV1, VP9, WebMedia, WebP, HEIF, Raw, and fallbacks
+│       └── F5-Validation.ps1        # Final matrix, Xbox services, 24-hour events, and JSON report (A2)
 ├── tools/
-│   └── Sign-Modules.ps1            # Assinatura Authenticode dos módulos .ps1 e .psm1
+│   └── Sign-Modules.ps1            # Authenticode signing for .ps1 and .psm1 modules
 └── tests/
-    └── Run-Tests.ps1               # Suíte isolada de AST, PS 5.1, guardrails e matriz da seção 10
+    └── Run-Tests.ps1               # Isolated suite covering AST, PS 5.1, guardrails, and section 10 matrix
 ```
 
-## Códigos de saída (tabela canônica 0–10)
+## Exit codes (canonical 0–10 table)
 
-| Código | Significado |
+| Code | Meaning |
 |---|---|
-| `0` | Concluído |
-| `1` | Nada a fazer (estado já satisfeito) |
-| `2` | Build ou edição sem suporte (inclui `17763` / LTSC 2019) |
-| `3` | Sem privilégio administrativo |
-| `4` | Falha de rede ou download |
-| `5` | Hash ou assinatura divergente |
-| `6` | Serviço ou política bloqueando a execução |
-| `7` | Falha de instalação ou registro AppX, ou erro fatal com contexto *(emenda C4)* |
-| `8` | Falha no DISM |
-| `9` | Reinício necessário com retomada armada |
-| `10` | Concluído parcialmente, com reparo pendente |
+| `0` | Completed |
+| `1` | Nothing to do (desired state already met) |
+| `2` | Unsupported build or edition (includes `17763` / LTSC 2019) |
+| `3` | Missing administrator privileges |
+| `4` | Network or download failure |
+| `5` | Hash or signature mismatch |
+| `6` | Blocking service or policy |
+| `7` | AppX install or registration failure, or fatal error with context *(amendment C4)* |
+| `8` | DISM failure |
+| `9` | Reboot required; resume armed |
+| `10` | Partially completed; repair pending |
 
-A função `ConvertFrom-StoreLtscExitCode`, em `src/Core/ExitCodes.ps1`, converte os códigos `0–9` do projeto `Softhe/Store-LTSC v1.1.3` para a tabela acima e preserva `UpstreamExitCode` no log JSONL.
+`ConvertFrom-StoreLtscExitCode` in `src/Core/ExitCodes.ps1` maps `Softhe/Store-LTSC v1.1.3` exit codes `0–9` to the table above while preserving `UpstreamExitCode` in the JSONL log.
 
-## Emendas e políticas operacionais
+## Operational amendments and policies
 
-- **C1 (ACL e vínculo da retomada contra escalação local):** o diretório `%ProgramData%\WindowsPostInstaller\` recebe ACL protegida, com controle total para `SYSTEM` e `BUILTIN\Administrators` e leitura e execução para `BUILTIN\Users`. A tarefa agendada `WindowsPostInstaller_Resume` (`AtLogOn`, `RunLevel Highest`, sem senha armazenada) aponta exclusivamente para `%ProgramData%\WindowsPostInstaller\runtime\Bootstrap-LTSC.ps1`, nunca para `%TEMP%` ou perfis de usuário. O hash SHA-256 do XML da tarefa fica salvo em `state.json`, os módulos passam por conferência em `manifest/module-hashes.json` durante o `-Resume` e a tarefa é removida no bloco `finally` ao término definitivo. A retomada aguarda o logon da conta administradora que iniciou o processo; o logon de outra conta deixa o estado pendente sem falhar.
-- **C2 (serviço `Schedule`):** o pré-voo F0 inventaria o Agendador de Tarefas. Quando `Schedule` estiver desativado e `-FixServices` estiver ausente, o processo recorre a `RunOnce`, emite aviso sobre token filtrado e UAC e registra essa degradação no relatório F5.
-- **C3 (exceção de versão via `allowForceUpdateFromAnyVersion`):** habilitada exclusivamente para `Microsoft.XboxIdentityProvider`, a flag `-ForceUpdateFromAnyVersion` entra em uso quando o pacote muda do esquema legado (`2017.*`) para o atual (`12.*`), com registro de aviso. Todos os demais pacotes preservam a regra estrita contra downgrade.
-- **A1 (ponto de restauração):** se a Proteção do Sistema estiver desativada, o script registra um aviso e continua sem ativar o recurso.
-- **A2 (limites do modo offline relatados em F5):**
-  - `winget` funciona offline com o XML de licença provisionado.
-  - `Microsoft Store` e `Store Purchase App` adquirem licença no primeiro acesso online.
-  - O login Xbox e a biblioteca Game Pass exigem rede e interação manual.
-- **A3 (versão fixada do `.NET Desktop Runtime 10`):** a atualização ocorre exclusivamente por alteração de versão e SHA-256 no arquivo `manifest/manifest.json` (`10.0.16`). A resolução dinâmica em tempo de execução permanece proibida.
-- **Exceção `sha256-only`:** restrita aos pacotes `VisualCppRedist_AIO_x86_x64.exe` e `VisualCppRedist_AIO-arm64.exe` `v0.107.0` e aos scripts ou alternativas explicitamente listados no manifesto, sempre com host, tag e nome de arquivo fixados e destaque no relatório F5. A flag `-SignedOnly` permanece reservada no manifesto para implementação futura com redistribuíveis individuais assinados pela Microsoft.
-- **MOTW (`Zone.Identifier`):** o desbloqueio via `Unblock-File` ocorre exclusivamente depois da conferência positiva de SHA-256 contra o manifesto, com registro individual no JSONL e no relatório F5.
+- **C1 (ACL and resume task binding against local privilege escalation):** `%ProgramData%\WindowsPostInstaller\` receives a protected ACL granting full control to `SYSTEM` and `BUILTIN\Administrators`, and read and execute access to `BUILTIN\Users`. The `WindowsPostInstaller_Resume` scheduled task (`AtLogOn`, `RunLevel Highest`, no stored password) points exclusively to `%ProgramData%\WindowsPostInstaller\runtime\Bootstrap-LTSC.ps1`, never to `%TEMP%` or user profile directories. The SHA-256 fingerprint of the task XML is stored in `state.json`, modules are verified against `manifest/module-hashes.json` during `-Resume`, and the task is removed in `finally` upon final completion. Resume waits for the initiating administrator account to sign in; signing in with another account leaves the state pending without failing.
+- **C2 (`Schedule` service):** preflight F0 checks Task Scheduler. If `Schedule` is disabled and `-FixServices` is not provided, the pipeline falls back to `RunOnce`, logs a filtered-token/UAC warning, and records the degradation in the F5 report.
+- **C3 (version exception via `allowForceUpdateFromAnyVersion`):** enabled exclusively for `Microsoft.XboxIdentityProvider`, allowing `-ForceUpdateFromAnyVersion` when transitioning from the legacy version scheme (`2017.*`) to the current scheme (`12.*`), with a warning logged. All other packages enforce the strict no-downgrade rule.
+- **A1 (restore point):** if System Protection is disabled, the script logs a warning and continues without enabling the feature.
+- **A2 (offline deployment limits reported in F5):**
+  - `winget` works offline with the provisioned license XML.
+  - `Microsoft Store` and `Store Purchase App` acquire their licenses on the first online connection.
+  - Xbox sign-in and the Game Pass library require network access and manual user interaction.
+- **A3 (pinned `.NET Desktop Runtime 10`):** updates happen exclusively by bumping the version and SHA-256 hash in `manifest/manifest.json` (`10.0.16`). Dynamic runtime version resolution is prohibited.
+- **`sha256-only` exception:** restricted to `VisualCppRedist_AIO_x86_x64.exe` and `VisualCppRedist_AIO-arm64.exe` `v0.107.0` and to scripts or fallbacks explicitly listed in the manifest, always with pinned host, tag, and filename, highlighted in the F5 report. The `-SignedOnly` flag is reserved in the manifest for future implementation with individual Microsoft-signed redistributables.
+- **MOTW (`Zone.Identifier`):** `Unblock-File` runs only after a positive SHA-256 match against the manifest, with each removal recorded in the JSONL log and F5 report.
 
-## Estrutura do diretório offline (`-Offline -Source <DIR>`)
+## Offline directory layout (`-Offline -Source <DIR>`)
 
 ```text
 <OfflineRoot>\
@@ -146,39 +147,39 @@ A função `ConvertFrom-StoreLtscExitCode`, em `src/Core/ExitCodes.ps1`, convert
 │   ├── Microsoft.DesktopAppInstaller_8wekyb3d8bbwe.xml
 │   └── *.msixbundle / *.appxbundle / *.appx
 ├── runtimes\
-│   ├── VisualCppRedist_AIO_x86_x64.exe (ou -arm64.exe)
+│   ├── VisualCppRedist_AIO_x86_x64.exe (or -arm64.exe)
 │   ├── directx_Jun2010_redist.exe
-│   └── windowsdesktop-runtime-10.0.16-win-<arch>.exe (opcional)
-├── sxs\        # Conteúdo de <ISO>:\sources\sxs para NetFx3
-└── fod\        # Obrigatório somente em edição N (ISO Languages and Optional Features)
+│   └── windowsdesktop-runtime-10.0.16-win-<arch>.exe (optional)
+├── sxs\        # Contents of <ISO>:\sources\sxs for NetFx3
+└── fod\        # Required only on N editions (ISO Languages and Optional Features)
 ```
 
-## Assinatura dos módulos
+## Module signing
 
-Para ambientes sujeitos a diretivas que exigem scripts assinados:
+For environments governed by policies requiring signed scripts:
 
 ```powershell
-# Certificado corporativo
+# Enterprise certificate
 .\tools\Sign-Modules.ps1 -Thumbprint <THUMBPRINT>
 
-# Certificado autoassinado de laboratório
+# Self-signed lab certificate
 .\tools\Sign-Modules.ps1 -NewLabCertificate
 ```
 
-## Testes automatizados e validação manual em VM
+## Automated tests and manual VM validation
 
-Execute a suíte isolada de testes com:
+Run the isolated test suite with:
 
 ```powershell
 pwsh -NoProfile -NonInteractive -File .\tests\Run-Tests.ps1
 ```
 
-No Windows PowerShell 5.1 nativo, substitua `pwsh` por `powershell.exe`.
+On built-in Windows PowerShell 5.1, replace `pwsh` with `powershell.exe`.
 
-Depois de rodar o bootstrap em uma máquina virtual Windows (Seção 10 do brief), confirme manualmente cinco itens:
+After running the bootstrap inside a Windows virtual machine (Section 10 of the brief), manually confirm five items:
 
-1. Login com conta Microsoft no aplicativo Xbox e na Microsoft Store.
-2. Biblioteca do PC Game Pass visível.
-3. Captura do Game Bar com codificador de hardware.
-4. Em edição `N` (`EnterpriseSN`), logon com outra conta após o reinício obrigatório, verificando que a retomada aguarda sem falhar e preserva `state.json` e a tarefa agendada.
-5. No primeiro teste real do `VisualCppRedist_AIO_*.exe` no Windows, registro no JSONL dos parâmetros observados e do comportamento do instalador autoextraível.
+1. Sign in with a Microsoft account in both the Xbox app and the Microsoft Store.
+2. Verify that the PC Game Pass library is visible.
+3. Capture with Game Bar using the hardware encoder.
+4. On an `N` edition (`EnterpriseSN`), sign in with a different account after the mandatory reboot and verify that resume waits without failing while preserving `state.json` and the scheduled task.
+5. During the first real Windows run of `VisualCppRedist_AIO_*.exe`, record the observed switches and self-extractor behavior in the JSONL log.

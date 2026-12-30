@@ -39,7 +39,7 @@ jobs:
             Run-Bootstrap.cmd \
             Bootstrap-LTSC.ps1 \
             README.md \
-            README.en-US.md \
+            README.pt-BR.md \
             manifest/manifest.json \
             manifest/module-hashes.json \
             src/ \
@@ -62,7 +62,7 @@ jobs:
           > **Build note:** this pre-release packages the **modular PowerShell pipeline** (with frozen manifest and SHA-256 hashes). The compiled C# executable (**Stage 5**) is pending proposal and approval after VM validation.
 
           ### Included assets
-          - \`windows-post-installer-${TAG}.zip\` — \`Run-Bootstrap.cmd\`, \`Bootstrap-LTSC.ps1\`, \`src/Core/\`, \`src/Phases/\`, \`manifest/\`, \`tools/Sign-Modules.ps1\`, \`README.md\`, and \`README.en-US.md\`.
+          - \`windows-post-installer-${TAG}.zip\` — \`Run-Bootstrap.cmd\`, \`Bootstrap-LTSC.ps1\`, \`src/Core/\`, \`src/Phases/\`, \`manifest/\`, \`tools/Sign-Modules.ps1\`, \`README.md\` (en-US), and \`README.pt-BR.md\` (pt-BR, ACSA v0046c).
           - \`manifest.json\` — frozen v1.0 manifest (\`2026-12-30\`) with amendments **C1–C4** and **A1–A3**.
           - \`module-hashes.json\` — SHA-256 hashes verified during \`-Resume\` (**C1**) and before MOTW removal by \`Run-Bootstrap.cmd\`.
           - \`SHA256SUMS.txt\` — checksums for all assets in this release.
