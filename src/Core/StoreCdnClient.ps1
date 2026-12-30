@@ -9,6 +9,119 @@
     2017.* -> 12.* transition with WARN) and never uses -ForceApplicationShutdown.
 #>
 
+function Get-DependenciasDeclaradasPacote {
+    <#
+    .SYNOPSIS
+        Returns the PackageDependency names declared by an .appx/.msix/.msixbundle, or $null if unreadable.
+    .DESCRIPTION
+        Windows rejects provisioning (0x80073CF3) when a supplied dependency is not used by the package,
+        so callers must pass only the dependencies the package actually declares.
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory = $true)]
+        [string]$CaminhoPacote,
+
+        [Parameter(Mandatory = $false)]
+        [string]$Arquitetura = 'x64'
+    )
+
+    try {
+        Add-Type -AssemblyName System.IO.Compression -ErrorAction Stop
+        Add-Type -AssemblyName System.IO.Compression.FileSystem -ErrorAction Stop
+        $nomes = New-Object System.Collections.Generic.List[string]
+        $zip = [System.IO.Compression.ZipFile]::OpenRead($CaminhoPacote)
+        try {
+            $findEntry = {
+                param($archive, [string]$target)
+                $norm = ($target -replace '\\', '/').TrimStart('/')
+                foreach ($e in $archive.Entries) {
+                    if ((($e.FullName -replace '\\', '/').TrimStart('/')) -ieq $norm) { return $e }
+                }
+                return $null
+            }
+            $readManifest = {
+                param($archive)
+                $entry = & $findEntry $archive 'AppxManifest.xml'
+                if ($null -eq $entry) { return $null }
+                $sr = New-Object System.IO.StreamReader($entry.Open())
+                try { return [xml]$sr.ReadToEnd() } finally { $sr.Dispose() }
+            }
+            $manifests = @()
+            $bundleEntry = & $findEntry $zip 'AppxMetadata/AppxBundleManifest.xml'
+            if ($null -ne $bundleEntry) {
+                $sr = New-Object System.IO.StreamReader($bundleEntry.Open())
+                try { $bx = [xml]$sr.ReadToEnd() } finally { $sr.Dispose() }
+                foreach ($pkg in @($bx.GetElementsByTagName('Package'))) {
+                    if ([string]$pkg.GetAttribute('Type') -ne 'application') { continue }
+                    $arch = [string]$pkg.GetAttribute('Architecture')
+                    if ($arch -and $arch -ne $Arquitetura -and $arch -ne 'neutral') { continue }
+                    $inner = & $findEntry $zip ([string]$pkg.GetAttribute('FileName'))
+                    if ($null -eq $inner) { continue }
+                    $ms = New-Object System.IO.MemoryStream
+                    $es = $inner.Open()
+                    try { $es.CopyTo($ms) } finally { $es.Dispose() }
+                    $ms.Position = 0
+                    $innerZip = New-Object System.IO.Compression.ZipArchive($ms, [System.IO.Compression.ZipArchiveMode]::Read)
+                    try { $m = & $readManifest $innerZip; if ($null -ne $m) { $manifests += $m } } finally { $innerZip.Dispose(); $ms.Dispose() }
+                }
+            }
+            else {
+                $m = & $readManifest $zip
+                if ($null -ne $m) { $manifests += $m }
+            }
+            if ($manifests.Count -eq 0) { return $null }
+            foreach ($m in $manifests) {
+                foreach ($d in @($m.GetElementsByTagName('PackageDependency'))) {
+                    $n = [string]$d.GetAttribute('Name')
+                    if ($n -and -not $nomes.Contains($n)) { $nomes.Add($n) }
+                }
+            }
+        }
+        finally {
+            $zip.Dispose()
+        }
+        return , @($nomes.ToArray())
+    }
+    catch {
+        Write-Verbose "Unable to read package dependencies: $($_.Exception.Message)"
+        return $null
+    }
+}
+
+function Select-DependenciasUsadas {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory = $true)]
+        [string]$CaminhoPacote,
+
+        [Parameter(Mandatory = $false)]
+        [string[]]$DependencyPaths = @(),
+
+        [Parameter(Mandatory = $false)]
+        [string]$Arquitetura = 'x64'
+    )
+
+    $declaradas = Get-DependenciasDeclaradasPacote -CaminhoPacote $CaminhoPacote -Arquitetura $Arquitetura
+    if ($null -eq $declaradas) { return @($DependencyPaths) }
+    $usadas = @()
+    $descartadas = @()
+    foreach ($dep in @($DependencyPaths)) {
+        $arq = ($dep -split '[\\/]')[-1]
+        $matched = $false
+        foreach ($nome in @($declaradas)) {
+            if ($arq.StartsWith($nome + '_', [System.StringComparison]::OrdinalIgnoreCase)) { $matched = $true; break }
+        }
+        if ($matched) { $usadas += $dep } else { $descartadas += $arq }
+    }
+    if ($descartadas.Count -gt 0 -and (Get-Command -Name 'Write-LogEstruturado' -ErrorAction SilentlyContinue)) {
+        Write-LogEstruturado -Nivel 'INFO' -Fase 'CORE' -Etapa 'SelectDependencies' `
+            -Mensagem "Filtered unused dependencies for $(($CaminhoPacote -split '[\\/]')[-1]): $($descartadas -join ', ')" `
+            -Dados @{ Kept = $usadas.Count; Dropped = $descartadas }
+    }
+    return @($usadas)
+}
+
 function Test-LicencaStoreXml {
     [CmdletBinding()]
     param(
@@ -751,7 +864,7 @@ function Install-PacoteUwpOrquestrado {
             -PackageFamilyName ([string]$Pacote.packageFamilyName) `
             -CaminhoPacote $arquivos[0].FullName `
             -CaminhoLicenca $caminhoLic `
-            -DependencyPaths $depsOffline `
+            -DependencyPaths @(Select-DependenciasUsadas -CaminhoPacote $arquivos[0].FullName -DependencyPaths $depsOffline -Arquitetura $InfoSistema.Arquitetura) `
             -AllowForceUpdateFromAnyVersion:$permiteForceAny `
             -LegacyMajorVersion $legacyMajor `
             -ModernMajorVersion $modernMajor `
@@ -831,7 +944,7 @@ function Install-PacoteUwpOrquestrado {
                 -CaminhoPacote $dlApp.Caminho `
                 -VersaoAlvo ([string]$appAlvo.Version) `
                 -CaminhoLicenca $caminhoLic `
-                -DependencyPaths $depsBaixadas `
+                -DependencyPaths @(Select-DependenciasUsadas -CaminhoPacote $dlApp.Caminho -DependencyPaths $depsBaixadas -Arquitetura $InfoSistema.Arquitetura) `
                 -AllowForceUpdateFromAnyVersion:$permiteForceAny `
                 -LegacyMajorVersion $legacyMajor `
                 -ModernMajorVersion $modernMajor `

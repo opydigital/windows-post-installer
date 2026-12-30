@@ -857,6 +857,30 @@ $iexErrors = $null
 $iexAst = [System.Management.Automation.Language.Parser]::ParseInput((Get-Content -LiteralPath $installPath -Raw), [ref]$null, [ref]$iexErrors)
 Assert-Verdadeiro ($null -eq $iexAst.ParamBlock) 'install.ps1 has no top-level param block (iex safe)'
 Assert-Verdadeiro ($iexErrors.Count -eq 0) 'install.ps1 parses as iex text'
+$depTestDir = [System.IO.Path]::Combine([System.IO.Path]::GetTempPath(), 'wpi-deptest-' + [Guid]::NewGuid().ToString('N'))
+New-Item -ItemType Directory -Path $depTestDir -Force | Out-Null
+try {
+    Add-Type -AssemblyName System.IO.Compression -ErrorAction Stop
+    Add-Type -AssemblyName System.IO.Compression.FileSystem -ErrorAction Stop
+    $fakeAppx = [System.IO.Path]::Combine($depTestDir, 'TestApp_1.0.0.0_x64.msix')
+    $fs = [System.IO.File]::Create($fakeAppx)
+    $za = New-Object System.IO.Compression.ZipArchive($fs, [System.IO.Compression.ZipArchiveMode]::Create)
+    $entry = $za.CreateEntry('AppxManifest.xml')
+    $sw = New-Object System.IO.StreamWriter($entry.Open())
+    $sw.Write('<Package><Dependencies><PackageDependency Name="Microsoft.VCLibs.140.00" /><PackageDependency Name="Microsoft.UI.Xaml.2.8" /></Dependencies></Package>')
+    $sw.Dispose(); $za.Dispose(); $fs.Dispose()
+    $depsIn = @(
+        'C:\cache\Microsoft.VCLibs.140.00_14.0.33519.0_x64__8wekyb3d8bbwe.appx',
+        'C:\cache\Microsoft.NET.Native.Framework.2.2_2.2.29512.0_x64__8wekyb3d8bbwe.appx',
+        'C:\cache\Microsoft.UI.Xaml.2.8_8.2501.31001.0_x64__8wekyb3d8bbwe.appx'
+    )
+    $depsOut = @(Select-DependenciasUsadas -CaminhoPacote $fakeAppx -DependencyPaths $depsIn -Arquitetura 'x64')
+    Assert-Igual 2 $depsOut.Count 'Select-DependenciasUsadas drops unused FE3 frameworks (0x80073CF3 guard)'
+    Assert-Verdadeiro ($depsOut -notcontains $depsIn[1]) 'Select-DependenciasUsadas removes undeclared NET.Native.Framework.2.2'
+}
+finally {
+    Remove-Item -LiteralPath $depTestDir -Recurse -Force -ErrorAction SilentlyContinue
+}
 $map0 = ConvertFrom-StoreLtscExitCode -CodigoStoreLtsc 0
 Assert-Igual 0 $map0.CodigoSaida 'Store-LTSC 0 -> 0'
 Assert-Igual 0 $map0.UpstreamExitCode 'C4: UpstreamExitCode preservado (0)'
