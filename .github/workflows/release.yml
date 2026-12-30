@@ -4,6 +4,12 @@ on:
   push:
     tags:
       - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Tag da release a empacotar e publicar'
+        required: true
+        default: 'v1.0.0-pre.1'
 
 permissions:
   contents: write
@@ -13,7 +19,10 @@ jobs:
     name: Empacotar e publicar release
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout da tag
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag || github.ref_name }}
 
       - name: Validar JSONs
         run: |
@@ -21,8 +30,9 @@ jobs:
           jq . manifest/module-hashes.json > /dev/null
 
       - name: Empacotar artefatos da release
+        env:
+          TAG: ${{ inputs.tag || github.ref_name }}
         run: |
-          TAG="${GITHUB_REF_NAME}"
           PKG_NAME="windows-post-installer-${TAG}.zip"
           mkdir -p dist
           zip -r "dist/${PKG_NAME}" \
@@ -37,16 +47,38 @@ jobs:
           (cd dist && sha256sum "${PKG_NAME}" manifest.json module-hashes.json > SHA256SUMS.txt)
           cat dist/SHA256SUMS.txt
 
-      - name: Publicar (ou atualizar) release no GitHub
+      - name: Gerar notas da release
+        env:
+          TAG: ${{ inputs.tag || github.ref_name }}
+        run: |
+          cat << EOF > RELEASE_NOTES.md
+          ## Pré-release inicial — Pipeline PowerShell Modular (F0–F5)
+
+          Versão inicial do bootstrap pós-instalação para Windows LTSC (\`19044\` / \`26100\` / \`26200\`) e reparo de camada UWP (\`19045\` / \`22631+\`).
+
+          > **Nota sobre compilação:** este pré-release contém o **pipeline PowerShell modular** empacotado (com manifesto congelado e hashes SHA-256). O executável compilado em C# (**Etapa 5**) ainda está pendente de proposta e aprovação após validação em VM Windows.
+
+          ### Conteúdo incluído
+          - \`windows-post-installer-${TAG}.zip\` — \`Bootstrap-LTSC.ps1\`, \`src/Core/\`, \`src/Phases/\`, \`manifest/\`, \`tools/Sign-Modulos.ps1\` e \`README.md\`.
+          - \`manifest.json\` — manifesto congelado v1.0 (\`2026-12-30\`) com emendas **C1–C4** e **A1–A3**.
+          - \`module-hashes.json\` — hashes SHA-256 verificados no \`-Resume\` (**C1**).
+          - \`SHA256SUMS.txt\` — somas de verificação dos artefatos desta release.
+
+          ### Pendente (validação em VM Windows)
+          - Matriz completa da seção 10 em Windows PowerShell 5.1 (incluindo logon de conta distinta no gate de reinício e smoke test do \`VisualCppRedist_AIO_*.exe\`).
+          - Login manual Xbox/Game Pass e captura do Game Bar com codificador de hardware.
+          EOF
+
+      - name: Publicar (ou atualizar) pré-release no GitHub
         env:
           GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag || github.ref_name }}
         run: |
-          TAG="${GITHUB_REF_NAME}"
           if gh release view "${TAG}" > /dev/null 2>&1; then
             gh release upload "${TAG}" dist/* --clobber
           else
             gh release create "${TAG}" dist/* \
               --title "Windows Post-Installer ${TAG}" \
-              --notes "Empacotamento automático da tag ${TAG} (pipeline PowerShell modular F0–F5)." \
+              --notes-file RELEASE_NOTES.md \
               --prerelease
           fi

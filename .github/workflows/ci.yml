@@ -11,12 +11,8 @@ permissions:
 
 jobs:
   test-windows:
-    name: Testes (${{ matrix.shell }})
+    name: Testes (PowerShell 5.1 e PowerShell 7)
     runs-on: windows-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        shell: [ powershell, pwsh ]
     steps:
       - uses: actions/checkout@v4
 
@@ -26,8 +22,14 @@ jobs:
           $null = Get-Content -LiteralPath './manifest/manifest.json' -Raw | ConvertFrom-Json
           $null = Get-Content -LiteralPath './manifest/module-hashes.json' -Raw | ConvertFrom-Json
 
-      - name: Executar suíte de testes
-        shell: ${{ matrix.shell }}
+      - name: Executar suíte de testes (PowerShell 5.1)
+        shell: powershell
+        run: |
+          & ./tests/Run-Tests.ps1
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Executar suíte de testes (PowerShell 7)
+        shell: pwsh
         run: |
           & ./tests/Run-Tests.ps1
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
