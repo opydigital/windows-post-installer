@@ -233,6 +233,7 @@ function New-MockAmbiente {
         [string]$ProgramDataFake = '/tmp/wpi-fake-pd'
     )
 
+    $manifestoLocal = $manifesto
     $est = @{
         Mutacoes              = 0
         Registro              = @{}
@@ -607,23 +608,25 @@ function New-MockAmbiente {
         GetHashArquivoSha256 = {
             param([string]$Path)
             if ($est.HashDivergente) { return ('0' * 64) }
+            $norm = $Path -replace '\\', '/'
             $nome = [System.IO.Path]::GetFileName($Path)
             if ($mapaHashEsperado.ContainsKey($nome)) { return $mapaHashEsperado[$nome] }
-            if ($est.Arquivos.ContainsKey($Path)) {
-                $b = [System.Text.Encoding]::UTF8.GetBytes([string]$est.Arquivos[$Path])
+            if ($est.Arquivos.ContainsKey($norm)) {
+                $b = [System.Text.Encoding]::UTF8.GetBytes([string]$est.Arquivos[$norm])
                 $sha = [System.Security.Cryptography.SHA256]::Create()
                 try { return ([System.BitConverter]::ToString($sha.ComputeHash($b)) -replace '-', '').ToLowerInvariant() } finally { $sha.Dispose() }
             }
             return ('a' * 64)
         }
 
-        TestArquivoExiste = { param([string]$Path) return $est.Arquivos.ContainsKey($Path) }
-        TestDiretorioExiste = { param([string]$Path) return $est.Diretorios.ContainsKey($Path) }
+        TestArquivoExiste = { param([string]$Path) return $est.Arquivos.ContainsKey(($Path -replace '\\', '/')) }
+        TestDiretorioExiste = { param([string]$Path) return $est.Diretorios.ContainsKey(($Path -replace '\\', '/')) }
         GetArquivosDiretorio = {
             param([string]$Path, [string]$Filter = '*', [switch]$Recurse)
+            $normPath = $Path -replace '\\', '/'
             $lista = @()
             foreach ($k in $est.Arquivos.Keys) {
-                if ($k.StartsWith($Path)) {
+                if ($k.StartsWith($normPath)) {
                     $nm = [System.IO.Path]::GetFileName($k)
                     if ($nm -like $Filter) {
                         $lista += [pscustomobject]@{ Name = $nm; FullName = $k }
@@ -632,17 +635,23 @@ function New-MockAmbiente {
             }
             return $lista
         }
-        CopyArquivo = { param([string]$Origem, [string]$Destino) $est.Mutacoes++; $est.Arquivos[$Destino] = if ($est.Arquivos.ContainsKey($Origem)) { $est.Arquivos[$Origem] } else { 'copied' } }
-        RemoveArquivo = { param([string]$Path) $est.Arquivos.Remove($Path) }
-        WriteArquivoTexto = { param([string]$Path, [string]$Conteudo, [switch]$ComBom) $est.Mutacoes++; $est.Arquivos[$Path] = $Conteudo }
-        ReadArquivoTexto = { param([string]$Path) return [string]$est.Arquivos[$Path] }
+        CopyArquivo = {
+            param([string]$Origem, [string]$Destino)
+            $est.Mutacoes++
+            $oNorm = $Origem -replace '\\', '/'
+            $dNorm = $Destino -replace '\\', '/'
+            $est.Arquivos[$dNorm] = if ($est.Arquivos.ContainsKey($oNorm)) { $est.Arquivos[$oNorm] } else { 'copied' }
+        }
+        RemoveArquivo = { param([string]$Path) $est.Arquivos.Remove(($Path -replace '\\', '/')) }
+        WriteArquivoTexto = { param([string]$Path, [string]$Conteudo, [switch]$ComBom) $est.Mutacoes++; $est.Arquivos[($Path -replace '\\', '/')] = $Conteudo }
+        ReadArquivoTexto = { param([string]$Path) return [string]$est.Arquivos[($Path -replace '\\', '/')] }
 
         InvokeDownloadArquivo = {
             param([string]$Uri, [string]$Destino, [int]$TimeoutSegundos = 300)
             if (-not $est.ComRede) { throw 'Sem conectividade de rede.' }
             $est.Downloads += $Uri
             $nome = [System.IO.Path]::GetFileName($Destino)
-            $est.Arquivos[$Destino] = if ($nome -like '*.xml') {
+            $est.Arquivos[($Destino -replace '\\', '/')] = if ($nome -like '*.xml') {
                 '<License xmlns="urn:schemas-microsoft-com:windows:store:licensing:ls"><Id>Microsoft.DesktopAppInstaller_8wekyb3d8bbwe</Id></License>'
             } else { 'conteudo-binario-simulado' }
         }
@@ -650,11 +659,12 @@ function New-MockAmbiente {
         InvokeHttpGet = {
             param([string]$Uri, [int]$TimeoutSegundos = 60)
             if ($est.ForcarFallbackWinget) { throw 'FE3 indisponível (teste fallback winget)' }
-            foreach ($p in @($manifesto.uwpPackages)) {
+            foreach ($p in @($manifestoLocal.uwpPackages)) {
+                if ($null -eq $p) { continue }
                 if ($Uri -match [regex]::Escape([string]$p.packageFamilyName)) {
                     $wu = [string]$p.wuCategoryId
                     $pidCat = [string]$p.productId
-                    return "{`"Products`":[{`"ProductId`":`"$pidCat`",`"DisplaySkuAvailabilities`":[{`"Sku`":{`"Properties`":{`"FulfillmentData`":`"{```"WuCategoryId```":```"$wu```"}`"}}}]}]}"
+                    return ('{"Products":[{"ProductId":"' + $pidCat + '","DisplaySkuAvailabilities":[{"Sku":{"Properties":{"FulfillmentData":"{\"WuCategoryId\":\"' + $wu + '\"}"}}}]}]}')
                 }
             }
             return '{"Products":[]}'
@@ -663,13 +673,13 @@ function New-MockAmbiente {
         InvokeHttpPost = {
             param([string]$Uri, [string]$Body, [string]$ContentType, [int]$TimeoutSegundos = 120)
             if ($est.ForcarFallbackWinget) { throw 'FE3 indisponível (teste fallback winget)' }
-            $ns = [string]$manifesto.endpoints.wuNamespace
+            $ns = [string]$manifestoLocal.endpoints.wuNamespace
             if ($Body -match '<GetCookie') {
                 return "<Envelope><Body><GetCookieResponse xmlns=`"$ns`"><GetCookieResult><EncryptedData>COOKIE_MOCK</EncryptedData></GetCookieResult></GetCookieResponse></Body></Envelope>"
             }
             if ($Body -match '<SyncUpdates') {
                 $catId = if ($Body -match '<FilterAppCategoryIds><CategoryIdentifier><Id>([^<]+)</Id>') { $Matches[1] } else { '' }
-                $pkg = @($manifesto.uwpPackages | Where-Object { $_.wuCategoryId -eq $catId } | Select-Object -First 1)
+                $pkg = @($manifestoLocal.uwpPackages | Where-Object { $_.wuCategoryId -eq $catId } | Select-Object -First 1)
                 if ($pkg.Count -eq 0) {
                     return "<Envelope><Body><SyncUpdatesResponse xmlns=`"$ns`"><SyncUpdatesResult><NewUpdates/><ExtendedUpdateInfo><Updates/></ExtendedUpdateInfo></SyncUpdatesResult></SyncUpdatesResponse></Body></Envelope>"
                 }
@@ -706,7 +716,7 @@ function New-MockAmbiente {
                 $idIdx = [array]::IndexOf($Argumentos, '--id')
                 $pidAlvo = if ($idIdx -ge 0 -and ($idIdx + 1) -lt $Argumentos.Count) { $Argumentos[$idIdx + 1] } else { '' }
                 $est.WingetInstallChamadas += $pidAlvo
-                $pkgMatch = @($manifesto.uwpPackages | Where-Object { $_.productId -eq $pidAlvo } | Select-Object -First 1)
+                $pkgMatch = @($manifestoLocal.uwpPackages | Where-Object { $_.productId -eq $pidAlvo } | Select-Object -First 1)
                 if ($pkgMatch.Count -gt 0) {
                     $nm = [string]$pkgMatch[0].name
                     $ver = if ($nm -eq 'Microsoft.XboxIdentityProvider') { '12.115.1001.0' } else { '22501.1401.1.0' }
@@ -732,7 +742,9 @@ function New-MockAmbiente {
             }
             if ($Arquivo -like '*DXSETUP.exe') {
                 $est.Mutacoes++
-                foreach ($dll in @($manifesto.runtimes.directxJun2010.verifyDlls)) { $est.DllsDx[$dll] = $true }
+                foreach ($dll in @($manifestoLocal.runtimes.directxJun2010.verifyDlls)) {
+                    if ($null -ne $dll) { $est.DllsDx[$dll] = $true }
+                }
                 return [pscustomobject]@{ ExitCode = 0; StdOut = 'OK'; StdErr = '' }
             }
             if ($Arquivo -like '*LAVFilters*' -or $Arquivo -like '*Icaros*') {
