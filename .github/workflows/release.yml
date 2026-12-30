@@ -39,6 +39,7 @@ jobs:
             Executar-Bootstrap.cmd \
             Bootstrap-LTSC.ps1 \
             README.md \
+            README.en-US.md \
             manifest/manifest.json \
             manifest/module-hashes.json \
             src/ \
