@@ -14,7 +14,23 @@ Para iniciar com um duplo clique ou pela linha de comando, execute [`Run-Bootstr
 
 ## Início rápido
 
-### Para uso direto no Windows (recomendado)
+### Instalação em linha única via `iex` (PowerShell elevado)
+
+Abra o PowerShell como Administrador e execute:
+
+```powershell
+irm https://raw.githubusercontent.com/opydigital/windows-post-installer/main/install.ps1 | iex
+```
+
+Para informar parâmetros (por exemplo, simulação ou idioma pré-selecionado):
+
+```powershell
+& ([scriptblock]::Create((irm https://raw.githubusercontent.com/opydigital/windows-post-installer/main/install.ps1))) -DryRun -Language pt-BR
+```
+
+O script `install.ps1` baixa o pacote da release mais recente e o arquivo `SHA256SUMS.txt` de hosts HTTPS fixados do GitHub, confere o SHA-256 do arquivo compactado, valida cada módulo extraído contra `manifest\module-hashes.json` antes de remover a marca MOTW (`Zone.Identifier`) e inicia o `Bootstrap-LTSC.ps1` com `-ExecutionPolicy RemoteSigned`.
+
+### Execução direta no Windows (pacote baixado)
 
 1. Baixe e extraia o pacote da release em uma pasta local.
 2. Execute `Run-Bootstrap.cmd` com duplo clique ou pelo prompt de comando.

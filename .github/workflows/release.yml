@@ -36,6 +36,7 @@ jobs:
           PKG_NAME="windows-post-installer-${TAG}.zip"
           mkdir -p dist
           zip -r "dist/${PKG_NAME}" \
+            install.ps1 \
             Run-Bootstrap.cmd \
             Bootstrap-LTSC.ps1 \
             README.md \
@@ -59,10 +60,15 @@ jobs:
           Windows LTSC post-install bootstrap (\`19044\` / \`26100\` / \`26200\`) and UWP layer repair (\`19045\` / \`22631+\`).
           All code, filenames, comments, and default runtime messages follow **en-US**. At interactive startup, the operator chooses \`[1] en-US\` or \`[2] pt-BR\`.
 
+          ### Quick install (elevated PowerShell)
+          \`\`\`powershell
+          irm https://raw.githubusercontent.com/opydigital/windows-post-installer/main/install.ps1 | iex
+          \`\`\`
+
           > **Build note:** this pre-release packages the **modular PowerShell pipeline** (with frozen manifest and SHA-256 hashes). The compiled C# executable (**Stage 5**) is pending proposal and approval after VM validation.
 
           ### Included assets
-          - \`windows-post-installer-${TAG}.zip\` — \`Run-Bootstrap.cmd\`, \`Bootstrap-LTSC.ps1\`, \`src/Core/\`, \`src/Phases/\`, \`manifest/\`, \`tools/Sign-Modules.ps1\`, \`README.md\` (en-US), and \`README.pt-BR.md\` (pt-BR, ACSA v0046c).
+          - \`windows-post-installer-${TAG}.zip\` — \`install.ps1\`, \`Run-Bootstrap.cmd\`, \`Bootstrap-LTSC.ps1\`, \`src/Core/\`, \`src/Phases/\`, \`manifest/\`, \`tools/Sign-Modules.ps1\`, \`README.md\` (en-US), and \`README.pt-BR.md\` (pt-BR, ACSA v0046c).
           - \`manifest.json\` — frozen v1.0 manifest (\`2026-12-30\`) with amendments **C1–C4** and **A1–A3**.
           - \`module-hashes.json\` — SHA-256 hashes verified during \`-Resume\` (**C1**) and before MOTW removal by \`Run-Bootstrap.cmd\`.
           - \`SHA256SUMS.txt\` — checksums for all assets in this release.

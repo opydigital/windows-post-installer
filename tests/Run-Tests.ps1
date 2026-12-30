@@ -823,6 +823,32 @@ Assert-Igual 'pt-BR' (Select-OperatorLanguage -ReadInput { param($p) return '2' 
 Assert-Igual 'en-US' (Select-OperatorLanguage -ReadInput { param($p) return '' }) 'Interactive prompt empty input defaults to en-US'
 Assert-Igual 'en-US' (Select-OperatorLanguage -NonInteractive) 'Non-interactive mode defaults to en-US'
 Set-OperatorLanguage -Language 'en-US'
+
+# Web bootstrapper (install.ps1 / iex) tests
+$installPath = [System.IO.Path]::Combine($RaizRepo, 'install.ps1')
+Assert-Verdadeiro (Test-Path -LiteralPath $installPath) 'install.ps1 exists'
+if (Test-Path -LiteralPath $installPath) {
+    . $installPath
+    Assert-Verdadeiro (Test-PinnedGitHubUri -Uri 'https://api.github.com/repos/opydigital/windows-post-installer/releases') 'install.ps1 allows pinned api.github.com HTTPS'
+    Assert-Verdadeiro (Test-PinnedGitHubUri -Uri 'https://github.com/opydigital/windows-post-installer/releases/download/v1.0.0-pre.1/windows-post-installer-v1.0.0-pre.1.zip') 'install.ps1 allows pinned github.com HTTPS'
+    Assert-Verdadeiro (-not (Test-PinnedGitHubUri -Uri 'http://github.com/opydigital/windows-post-installer')) 'install.ps1 rejects HTTP URLs'
+    Assert-Verdadeiro (-not (Test-PinnedGitHubUri -Uri 'https://evil.example/install.ps1')) 'install.ps1 rejects non-pinned hosts'
+
+    $fakeHash = 'a1b2c3d4' * 8
+    $fakeSums = "$fakeHash  windows-post-installer-v1.0.0-pre.1.zip`n" + ('0' * 64) + "  manifest.json`n"
+    Assert-Igual $fakeHash (Get-ExpectedHashFromSums -SumsContent $fakeSums -FileName 'windows-post-installer-v1.0.0-pre.1.zip') 'install.ps1 parses SHA256SUMS.txt entry'
+    Assert-Igual '' (Get-ExpectedHashFromSums -SumsContent $fakeSums -FileName 'missing.zip') 'install.ps1 returns empty for missing SHA256SUMS entry'
+
+    $relMock = Resolve-WpiReleaseInfo -Repository 'opydigital/windows-post-installer' -FetchJson {
+        param($u)
+        return '[{"tag_name":"v9.9.9-draft","draft":true},{"tag_name":"v1.0.0-pre.1","draft":false,"prerelease":true}]'
+    }
+    Assert-Igual 'v1.0.0-pre.1' $relMock.Tag 'install.ps1 skips draft releases and picks latest published tag'
+    Assert-Igual 'windows-post-installer-v1.0.0-pre.1.zip' $relMock.ZipName 'install.ps1 builds expected release zip name'
+
+    $verifiedRepoFiles = Test-WpiExtractedModules -RootDir $RaizRepo
+    Assert-Verdadeiro ($verifiedRepoFiles -ge 18) 'install.ps1 validates repository files against module-hashes.json'
+}
 $map0 = ConvertFrom-StoreLtscExitCode -CodigoStoreLtsc 0
 Assert-Igual 0 $map0.CodigoSaida 'Store-LTSC 0 -> 0'
 Assert-Igual 0 $map0.UpstreamExitCode 'C4: UpstreamExitCode preservado (0)'
