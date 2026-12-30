@@ -25,7 +25,8 @@ irm https://raw.githubusercontent.com/opydigital/windows-post-installer/main/ins
 Para informar parâmetros (por exemplo, simulação ou idioma pré-selecionado):
 
 ```powershell
-& ([scriptblock]::Create((irm https://raw.githubusercontent.com/opydigital/windows-post-installer/main/install.ps1))) -DryRun -Language pt-BR
+$global:WpiInstallArgs = @{ DryRun = $true; Language = 'pt-BR' }
+irm https://raw.githubusercontent.com/opydigital/windows-post-installer/main/install.ps1 | iex
 ```
 
 O script `install.ps1` baixa o pacote da release mais recente e o arquivo `SHA256SUMS.txt` de hosts HTTPS fixados do GitHub, confere o SHA-256 do arquivo compactado, valida cada módulo extraído contra `manifest\module-hashes.json` antes de remover a marca MOTW (`Zone.Identifier`) e inicia o `Bootstrap-LTSC.ps1` com `-ExecutionPolicy RemoteSigned`.

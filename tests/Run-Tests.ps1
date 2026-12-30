@@ -849,6 +849,10 @@ if (Test-Path -LiteralPath $installPath) {
     $verifiedRepoFiles = Test-WpiExtractedModules -RootDir $RaizRepo
     Assert-Verdadeiro ($verifiedRepoFiles -ge 18) 'install.ps1 validates repository files against module-hashes.json'
 }
+$iexErrors = $null
+$iexAst = [System.Management.Automation.Language.Parser]::ParseInput((Get-Content -LiteralPath $installPath -Raw), [ref]$null, [ref]$iexErrors)
+Assert-Verdadeiro ($null -eq $iexAst.ParamBlock) 'install.ps1 has no top-level param block (iex safe)'
+Assert-Verdadeiro ($iexErrors.Count -eq 0) 'install.ps1 parses as iex text'
 $map0 = ConvertFrom-StoreLtscExitCode -CodigoStoreLtsc 0
 Assert-Igual 0 $map0.CodigoSaida 'Store-LTSC 0 -> 0'
 Assert-Igual 0 $map0.UpstreamExitCode 'C4: UpstreamExitCode preservado (0)'

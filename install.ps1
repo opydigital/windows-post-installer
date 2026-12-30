@@ -1,5 +1,4 @@
-﻿#Requires -Version 5.1
-<#
+﻿<#
 .SYNOPSIS
     Web bootstrapper (iex) for opydigital/windows-post-installer.
 .DESCRIPTION
@@ -9,39 +8,14 @@
     against manifest\module-hashes.json before removing MOTW (Zone.Identifier),
     and invokes Bootstrap-LTSC.ps1.
 
-    Supports both:
-      1) irm https://raw.githubusercontent.com/opydigital/windows-post-installer/main/install.ps1 | iex
-      2) & ([scriptblock]::Create((irm https://raw.githubusercontent.com/opydigital/windows-post-installer/main/install.ps1))) -DryRun -Language en-US
+    Usage (no top-level param block, so it is valid under iex):
+      irm https://raw.githubusercontent.com/opydigital/windows-post-installer/main/install.ps1 | iex
+    With options, set a hashtable first:
+      $global:WpiInstallArgs = @{ DryRun = $true; Language = 'en-US' }; irm <url> | iex
 .NOTES
     Code standard: en-US | Runtime UI languages: [1] en-US (default), [2] pt-BR.
     Does not touch Windows activation/licensing and never creates antivirus exclusions.
 #>
-
-[CmdletBinding()]
-param(
-    [string]$Tag = '',
-    [string]$Repo = 'opydigital/windows-post-installer',
-    [ValidateSet('', 'en-US', 'pt-BR')]
-    [string]$Language = '',
-    [switch]$NoPrompt,
-    [switch]$DryRun,
-    [switch]$FixServices,
-    [switch]$AllowPolicyOverride,
-    [switch]$IncludeOptional,
-    [switch]$IncludeLegacyRuntimes,
-    [switch]$InstallDotNetDesktop,
-    [switch]$EnableCodecFallback,
-    [switch]$NoReboot,
-    [ValidateSet('ScheduledTask', 'RunOnce')]
-    [string]$ResumeMode = 'ScheduledTask',
-    [ValidateSet('NativeFE3', 'StoreLtsc')]
-    [string]$F1Backend = 'NativeFE3',
-    [switch]$Json,
-    [switch]$Quiet,
-    [switch]$SkipRun,
-    [Parameter(ValueFromRemainingArguments = $true)]
-    [string[]]$ExtraArgs = @()
-)
 
 $ErrorActionPreference = 'Stop'
 
@@ -159,7 +133,7 @@ function Resolve-WpiReleaseInfo {
             $headers = @{ 'User-Agent' = 'windows-post-installer-iex/1.0'; 'Accept' = 'application/vnd.github+json' }
             (Invoke-WebRequest -Uri $apiUri -Headers $headers -UseBasicParsing -ErrorAction Stop).Content
         }
-        $releases = @($rawJson | ConvertFrom-Json)
+        $releases = @(ConvertFrom-Json -InputObject ([string]$rawJson) | ForEach-Object { $_ })
         $latest = @($releases | Where-Object { -not [bool]$_.draft } | Select-Object -First 1)
         if ($latest.Count -eq 0 -or [string]::IsNullOrWhiteSpace([string]$latest[0].tag_name)) {
             throw "No published release found for repository '$Repository'."
@@ -233,8 +207,30 @@ function Test-IsAdministrator {
 function Invoke-WpiWebInstaller {
     [CmdletBinding()]
     param(
-        [hashtable]$BoundParams = @{}
+    [string]$Tag = '',
+    [string]$Repo = 'opydigital/windows-post-installer',
+    [ValidateSet('', 'en-US', 'pt-BR')]
+    [string]$Language = '',
+    [switch]$NoPrompt,
+    [switch]$DryRun,
+    [switch]$FixServices,
+    [switch]$AllowPolicyOverride,
+    [switch]$IncludeOptional,
+    [switch]$IncludeLegacyRuntimes,
+    [switch]$InstallDotNetDesktop,
+    [switch]$EnableCodecFallback,
+    [switch]$NoReboot,
+    [ValidateSet('ScheduledTask', 'RunOnce')]
+    [string]$ResumeMode = 'ScheduledTask',
+    [ValidateSet('NativeFE3', 'StoreLtsc')]
+    [string]$F1Backend = 'NativeFE3',
+    [switch]$Json,
+    [switch]$Quiet,
+    [switch]$SkipRun,
+    [string[]]$ExtraArgs = @()
+
     )
+    $BoundParams = $PSBoundParameters
 
     if ($ExecutionContext.SessionState.LanguageMode -ne 'FullLanguage') {
         Write-Host 'ERROR: PowerShell FullLanguage mode is required (policy/WDAC/AppLocker restriction detected).' -ForegroundColor Red
@@ -349,18 +345,13 @@ function Invoke-WpiWebInstaller {
 
 # Do not auto-execute when dot-sourced by unit tests
 if ($MyInvocation.InvocationName -ne '.') {
+    $wpiArgs = @{}
+    if ($global:WpiInstallArgs -is [hashtable]) { $wpiArgs = $global:WpiInstallArgs }
     try {
-        $exitCode = Invoke-WpiWebInstaller -BoundParams $PSBoundParameters
-        $global:LASTEXITCODE = $exitCode
-        if (-not [string]::IsNullOrEmpty($PSCommandPath)) {
-            exit $exitCode
-        }
+        $global:LASTEXITCODE = Invoke-WpiWebInstaller @wpiArgs
     }
     catch {
         Write-Host "[ERROR] Web bootstrapper failed: $($_.Exception.Message)" -ForegroundColor Red
         $global:LASTEXITCODE = 7
-        if (-not [string]::IsNullOrEmpty($PSCommandPath)) {
-            exit 7
-        }
     }
 }
