@@ -188,7 +188,7 @@ To download and verify all manifest artifacts once on a connected Windows machin
 
 ```powershell
 .\tools\Build-OfflineBundle.cmd -OutputDir C:\WPI-Offline
-powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\Bootstrap-LTSC.ps1 -Offline -Source C:\WPI-Offline
+C:\WPI-Offline\Run-OfflineInstall.cmd
 ```
 
 Use `-IncludeDotNetDesktop` and `-IncludeCodecFallback` to include optional artifacts, `-SkipStore` to download only pinned runtimes and the winget license XML, or `-VerifyOnly` to validate an existing folder.

@@ -825,6 +825,19 @@ if (Test-Path -LiteralPath $offlineCmdPath) {
     Assert-Verdadeiro ($offText -notmatch '-ExecutionPolicy\s+Bypass') 'tools/Build-OfflineBundle.cmd does not use Bypass'
 }
 
+$offlineInstallCmdPath = [System.IO.Path]::Combine($RaizRepo, 'tools', 'Run-OfflineInstall.cmd')
+Assert-Verdadeiro (Test-Path -LiteralPath $offlineInstallCmdPath) 'tools/Run-OfflineInstall.cmd exists'
+if (Test-Path -LiteralPath $offlineInstallCmdPath) {
+    $oiBytes = [System.IO.File]::ReadAllBytes($offlineInstallCmdPath)
+    $oiHasBom = ($oiBytes.Length -ge 3 -and $oiBytes[0] -eq 0xEF -and $oiBytes[1] -eq 0xBB -and $oiBytes[2] -eq 0xBF)
+    $oiText = [System.Text.Encoding]::UTF8.GetString($oiBytes)
+    Assert-Verdadeiro (-not $oiHasBom) 'tools/Run-OfflineInstall.cmd has no UTF-8 BOM'
+    Assert-Verdadeiro ($oiText -match 'RemoteSigned') 'tools/Run-OfflineInstall.cmd uses RemoteSigned'
+    Assert-Verdadeiro ($oiText -match 'RunAs') 'tools/Run-OfflineInstall.cmd requests UAC elevation'
+    Assert-Verdadeiro ($oiText -match '-Offline -Source') 'tools/Run-OfflineInstall.cmd passes -Offline -Source'
+    Assert-Verdadeiro ($oiText -notmatch '-ExecutionPolicy\s+Bypass') 'tools/Run-OfflineInstall.cmd does not use Bypass'
+}
+
 Assert-Igual 'en-US' (Get-OperatorLanguage) 'Default operator language is en-US'
 Assert-Igual 'AppX install/registration failure or fatal error with context' (Get-ExitCodeDescription -Code 7) 'C4: updated exit 7 label (en-US)'
 Assert-Igual 'en-US' (Select-OperatorLanguage -ExplicitLanguage 'pt-BR') 'Select-OperatorLanguage enforces en-US only'

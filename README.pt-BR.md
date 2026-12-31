@@ -188,7 +188,7 @@ Para baixar e verificar os artefatos do manifesto uma única vez em uma máquina
 
 ```powershell
 .\tools\Build-OfflineBundle.cmd -OutputDir C:\WPI-Offline
-powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\Bootstrap-LTSC.ps1 -Offline -Source C:\WPI-Offline
+C:\WPI-Offline\Run-OfflineInstall.cmd
 ```
 
 Use `-IncludeDotNetDesktop` e `-IncludeCodecFallback` para incluir artefatos opcionais, `-SkipStore` para baixar somente os runtimes fixados e o XML de licença do winget, ou `-VerifyOnly` para validar uma pasta existente.
