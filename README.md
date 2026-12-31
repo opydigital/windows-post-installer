@@ -14,26 +14,7 @@ To start by double-clicking or from the command line, run [`Run-Bootstrap.cmd`](
 
 ## Quick start
 
-### One-line install via `iex` (elevated PowerShell)
-
-Open PowerShell as Administrator and run:
-
-```powershell
-irm https://raw.githubusercontent.com/opydigital/windows-post-installer/main/install.ps1 | iex
-```
-
-To pass parameters (for example, dry run or pre-selected language):
-
-```powershell
-$global:WpiInstallArgs = @{ DryRun = $true; Language = 'en-US' }
-irm https://raw.githubusercontent.com/opydigital/windows-post-installer/main/install.ps1 | iex
-```
-
-`install.ps1` downloads the latest published release archive and `SHA256SUMS.txt` from pinned GitHub HTTPS hosts, verifies the archive SHA-256 hash, validates every extracted file against `manifest\module-hashes.json` before removing MOTW (`Zone.Identifier`), and launches `Bootstrap-LTSC.ps1` with `-ExecutionPolicy RemoteSigned`.
-
-### Running directly on Windows (downloaded archive)
-
-1. Download and extract the release archive to a local folder.
+1. Download and extract the single release zip archive (`windows-post-installer-<tag>.zip`) from GitHub Releases to a local folder.
 2. Double-click `Run-Bootstrap.cmd` or run it from Command Prompt.
 3. Approve the administrator permission prompt (UAC) when Windows displays it.
 4. Choose `[1] en-US` or `[2] pt-BR` when prompted (press Enter for `en-US`).

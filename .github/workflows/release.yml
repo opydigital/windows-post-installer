@@ -36,7 +36,6 @@ jobs:
           PKG_NAME="windows-post-installer-${TAG}.zip"
           mkdir -p dist
           zip -r "dist/${PKG_NAME}" \
-            install.ps1 \
             Run-Bootstrap.cmd \
             Bootstrap-LTSC.ps1 \
             README.md \
@@ -45,10 +44,9 @@ jobs:
             manifest/module-hashes.json \
             src/ \
             tools/
-          cp manifest/manifest.json dist/manifest.json
-          cp manifest/module-hashes.json dist/module-hashes.json
-          (cd dist && sha256sum "${PKG_NAME}" manifest.json module-hashes.json > SHA256SUMS.txt)
-          cat dist/SHA256SUMS.txt
+          ZIP_SHA256="$(sha256sum "dist/${PKG_NAME}" | awk '{print $1}')"
+          echo "ZIP_SHA256=${ZIP_SHA256}" >> "$GITHUB_ENV"
+          echo "${ZIP_SHA256}  ${PKG_NAME}"
 
       - name: Gerar notas da release
         env:
@@ -60,21 +58,19 @@ jobs:
           Windows LTSC post-install bootstrap (\`19044\` / \`26100\` / \`26200\`) and UWP layer repair (\`19045\` / \`22631+\`).
           All code, filenames, comments, and default runtime messages follow **en-US**. At interactive startup, the operator chooses \`[1] en-US\` or \`[2] pt-BR\`.
 
-          ### Quick install (elevated PowerShell)
-          \`\`\`powershell
-          irm https://raw.githubusercontent.com/opydigital/windows-post-installer/main/install.ps1 | iex
-          \`\`\`
+          ### How to run
+          1. Download and extract \`windows-post-installer-${TAG}.zip\` to a local folder.
+          2. Run \`Run-Bootstrap.cmd\` (double-click or from Command Prompt) and approve the UAC elevation prompt.
+          3. Choose \`[1] en-US\` or \`[2] pt-BR\` when prompted.
 
-          > **Build note:** this pre-release packages the **modular PowerShell pipeline** (with frozen manifest and SHA-256 hashes). The compiled C# executable (**Stage 5**) is pending proposal and approval after VM validation.
+          > **Build note:** this pre-release packages the **modular PowerShell pipeline** (with frozen manifest and SHA-256 hashes) in a single zip file. The compiled C# executable (**Stage 5**) is pending proposal and approval after VM validation.
 
-          ### Included assets
-          - \`windows-post-installer-${TAG}.zip\` — \`install.ps1\`, \`Run-Bootstrap.cmd\`, \`Bootstrap-LTSC.ps1\`, \`src/Core/\`, \`src/Phases/\`, \`manifest/\`, \`tools/Sign-Modules.ps1\`, \`README.md\` (en-US), and \`README.pt-BR.md\` (pt-BR, ACSA v0046c).
-          - \`manifest.json\` — frozen v1.0 manifest (\`2026-12-30\`) with amendments **C1–C4** and **A1–A3**.
-          - \`module-hashes.json\` — SHA-256 hashes verified during \`-Resume\` (**C1**) and before MOTW removal by \`Run-Bootstrap.cmd\`.
-          - \`SHA256SUMS.txt\` — checksums for all assets in this release.
+          ### Included asset
+          - \`windows-post-installer-${TAG}.zip\` — \`Run-Bootstrap.cmd\`, \`Bootstrap-LTSC.ps1\`, \`src/Core/\`, \`src/Phases/\`, \`manifest/manifest.json\`, \`manifest/module-hashes.json\`, \`tools/Sign-Modules.ps1\`, \`README.md\` (en-US), and \`README.pt-BR.md\` (pt-BR, ACSA v0046c).
+          - **SHA-256:** \`${ZIP_SHA256}\`
 
           ### Pending (Windows VM validation)
-          - Full Section 10 matrix on Windows PowerShell 5.1 (including different-account sign-in at the reboot gate and real \`VisualCppRedist_AIO_*.exe\` test).
+          - Full Section 10 matrix on Windows PowerShell 5.1 (including different-account sign-in at the reboot gate).
           - Manual Xbox/Game Pass sign-in and Game Bar hardware-encoder capture.
           EOF
 
@@ -83,11 +79,18 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ inputs.tag || github.ref_name }}
         run: |
+          PKG_NAME="windows-post-installer-${TAG}.zip"
           if gh release view "${TAG}" > /dev/null 2>&1; then
-            gh release upload "${TAG}" dist/* --clobber
+            # Remove any previously uploaded loose assets so the release has only the single zip.
+            for asset in $(gh release view "${TAG}" --json assets --jq '.assets[].name'); do
+              if [ "${asset}" != "${PKG_NAME}" ]; then
+                gh release delete-asset "${TAG}" "${asset}" --yes
+              fi
+            done
+            gh release upload "${TAG}" "dist/${PKG_NAME}" --clobber
             gh release edit "${TAG}" --notes-file RELEASE_NOTES.md --prerelease
           else
-            gh release create "${TAG}" dist/* \
+            gh release create "${TAG}" "dist/${PKG_NAME}" \
               --title "Windows Post-Installer ${TAG}" \
               --notes-file RELEASE_NOTES.md \
               --prerelease
