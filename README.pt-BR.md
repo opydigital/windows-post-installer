@@ -187,7 +187,7 @@ Depois de rodar o bootstrap em uma máquina virtual Windows (Seção 10 do brief
 Para baixar e verificar os artefatos do manifesto uma única vez em uma máquina Windows com internet e reutilizá-los localmente em várias VMs:
 
 ```powershell
-powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\tools\Build-OfflineBundle.ps1 -OutputDir C:\WPI-Offline
+.\tools\Build-OfflineBundle.cmd -OutputDir C:\WPI-Offline
 powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\Bootstrap-LTSC.ps1 -Offline -Source C:\WPI-Offline
 ```
 

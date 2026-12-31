@@ -187,7 +187,7 @@ After running the bootstrap inside a Windows virtual machine (Section 10 of the 
 To download and verify all manifest artifacts once on a connected Windows machine and reuse them locally across VMs:
 
 ```powershell
-powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\tools\Build-OfflineBundle.ps1 -OutputDir C:\WPI-Offline
+.\tools\Build-OfflineBundle.cmd -OutputDir C:\WPI-Offline
 powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\Bootstrap-LTSC.ps1 -Offline -Source C:\WPI-Offline
 ```
 
