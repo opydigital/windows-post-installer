@@ -56,12 +56,11 @@ jobs:
           ## Pre-release — Modular PowerShell Pipeline (F0–F5)
 
           Windows LTSC post-install bootstrap (\`19044\` / \`26100\` / \`26200\`) and UWP layer repair (\`19045\` / \`22631+\`).
-          All code, filenames, comments, and default runtime messages follow **en-US**. At interactive startup, the operator chooses \`[1] en-US\` or \`[2] pt-BR\`.
+          All code, filenames, comments, logs, and runtime messages use **en-US** only.
 
           ### How to run
           1. Download and extract \`windows-post-installer-${TAG}.zip\` to a local folder.
           2. Run \`Run-Bootstrap.cmd\` (double-click or from Command Prompt) and approve the UAC elevation prompt.
-          3. Choose \`[1] en-US\` or \`[2] pt-BR\` when prompted.
 
           > **Build note:** this pre-release packages the **modular PowerShell pipeline** (with frozen manifest and SHA-256 hashes) in a single zip file. The compiled C# executable (**Stage 5**) is pending proposal and approval after VM validation.
 

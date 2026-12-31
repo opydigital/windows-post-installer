@@ -10,15 +10,14 @@ To start by double-clicking or from the command line, run [`Run-Bootstrap.cmd`](
 
 - **Supported:** Windows 10 LTSC 2021 (`19044`), Windows 11 LTSC 2024 (`26100` and `26200`), and repair on consumer editions (`19045` and `22631+`).
 - **Out of scope:** Windows 10 LTSC 2019 (`17763`, which exits with code `2`), Windows activation or licensing, Microsoft Defender or antivirus exclusions, drivers, and Windows Update.
-- **Language standard:** all source code, filenames, comments, and default runtime logs follow **en-US**. When started interactively without `-Language`, the bootstrap asks the operator to pick `[1] en-US (English)` or `[2] pt-BR (Português)` (default `1`). The chosen language is stored in `state.json` and preserved across `-Resume`. See [`README.pt-BR.md`](README.pt-BR.md) for the Brazilian Portuguese guide (ACSA v0046c).
+- **Language standard:** all source code, filenames, comments, logs, and runtime UI use **en-US** only. See [`README.pt-BR.md`](README.pt-BR.md) for the Brazilian Portuguese documentation (ACSA v0046c).
 
 ## Quick start
 
 1. Download and extract the single release zip archive (`windows-post-installer-<tag>.zip`) from GitHub Releases to a local folder.
 2. Double-click `Run-Bootstrap.cmd` or run it from Command Prompt.
 3. Approve the administrator permission prompt (UAC) when Windows displays it.
-4. Choose `[1] en-US` or `[2] pt-BR` when prompted (press Enter for `en-US`).
-5. Wait for the process to finish. On `N` editions, the pipeline installs the Media Feature Pack, requests a reboot, and resumes automatically at the next sign-in **of the same administrator account**.
+4. Wait for the process to finish. On `N` editions, the pipeline installs the Media Feature Pack, requests a reboot, and resumes automatically at the next sign-in **of the same administrator account**.
 
 Logs, the final JSON report, and the state file (`state.json`) are stored in `%ProgramData%\WindowsPostInstaller\`.
 

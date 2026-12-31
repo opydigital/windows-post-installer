@@ -6,7 +6,7 @@
     Defines the official exit codes for the Windows LTSC bootstrap (Section 3,
     including amendment C4 for code 7) and maps exit codes from
     Softhe/Store-LTSC v1.1.3 (gap 7.1). Descriptions respect the active runtime
-    language from Localization.ps1 (en-US default, pt-BR selectable).
+    en-US messages from Localization.ps1.
 #>
 
 function Get-DescricaoCodigoSaida {

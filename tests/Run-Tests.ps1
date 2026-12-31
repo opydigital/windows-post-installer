@@ -799,7 +799,7 @@ function New-MockAmbiente {
 # ==============================================================================
 Write-Host "`n=== T2: Contratos Core ===" -ForegroundColor Cyan
 
-# Localization (en-US default, [1] en-US / [2] pt-BR) and Run-Bootstrap.cmd
+# Localization (en-US only) and Run-Bootstrap.cmd
 $cmdPath = [System.IO.Path]::Combine($RaizRepo, 'Run-Bootstrap.cmd')
 Assert-Verdadeiro (Test-Path -LiteralPath $cmdPath) 'Run-Bootstrap.cmd exists'
 if (Test-Path -LiteralPath $cmdPath) {
@@ -815,13 +815,9 @@ if (Test-Path -LiteralPath $cmdPath) {
 
 Assert-Igual 'en-US' (Get-OperatorLanguage) 'Default operator language is en-US'
 Assert-Igual 'AppX install/registration failure or fatal error with context' (Get-ExitCodeDescription -Code 7) 'C4: updated exit 7 label (en-US)'
-Assert-Igual 'pt-BR' (Select-OperatorLanguage -ExplicitLanguage 'pt-BR') 'Select-OperatorLanguage honors explicit pt-BR'
-Assert-Igual 'Falha de instalação/registro AppX ou erro fatal com contexto' (Get-ExitCodeDescription -Code 7) 'C4: updated exit 7 label (pt-BR)'
-Assert-Igual 'en-US' (Select-OperatorLanguage -SavedLanguage 'en-US') 'Select-OperatorLanguage honors saved state en-US'
-Assert-Igual 'en-US' (Select-OperatorLanguage -ReadInput { param($p) return '1' }) 'Interactive prompt choice 1 selects en-US'
-Assert-Igual 'pt-BR' (Select-OperatorLanguage -ReadInput { param($p) return '2' }) 'Interactive prompt choice 2 selects pt-BR'
-Assert-Igual 'en-US' (Select-OperatorLanguage -ReadInput { param($p) return '' }) 'Interactive prompt empty input defaults to en-US'
-Assert-Igual 'en-US' (Select-OperatorLanguage -NonInteractive) 'Non-interactive mode defaults to en-US'
+Assert-Igual 'en-US' (Select-OperatorLanguage -ExplicitLanguage 'pt-BR') 'Select-OperatorLanguage enforces en-US only'
+Assert-Igual 'en-US' (Select-OperatorLanguage -SavedLanguage 'pt-BR') 'Select-OperatorLanguage enforces en-US even with saved pt-BR'
+Assert-Igual 'en-US' (Select-OperatorLanguage -NonInteractive) 'Non-interactive mode returns en-US'
 Set-OperatorLanguage -Language 'en-US'
 
 Assert-Verdadeiro (-not (Test-HostPinado -Uri 'http://tlu.dl.delivery.mp.microsoft.com/x').Valido) 'HTTP rejected by default'

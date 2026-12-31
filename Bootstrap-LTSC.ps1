@@ -8,16 +8,13 @@
     DirectX Jun2010, Media Feature Pack on N editions with reboot gate), the Xbox ecosystem,
     and codecs. Includes amendments C1-C4 and A1-A3.
 .NOTES
-    Code standard: en-US | Runtime UI languages: [1] en-US (default), [2] pt-BR.
+    Code and runtime UI standard: en-US only.
     Requires 64-bit Windows PowerShell 5.1 in FullLanguage mode.
     Does not touch Windows activation/licensing and never creates antivirus exclusions.
 #>
 
 [CmdletBinding()]
 param(
-    [ValidateSet('', 'en-US', 'pt-BR')]
-    [string]$Language = '',
-    [switch]$NoPrompt,
     [switch]$DryRun,
     [string[]]$Phase = @(),
     [string[]]$Only = @(),
@@ -240,16 +237,8 @@ function Invoke-BootstrapPrincipal {
         $StatePath = Get-CaminhoEstadoPadrao
     }
 
-    # Resolve operator language ([1] en-US / [2] pt-BR) before starting execution
-    $existingForLang = Get-EstadoPersistido -CaminhoEstado $StatePath
-    $savedLang = ''
-    if ($Resume -and $null -ne $existingForLang -and $existingForLang.PSObject.Properties['Language']) {
-        $savedLang = [string]$existingForLang.Language
-    }
-    $selectedLanguage = Select-OperatorLanguage `
-        -ExplicitLanguage $Language `
-        -SavedLanguage $savedLang `
-        -NonInteractive:([bool]($Quiet -or $Json -or $NoPrompt))
+    # Runtime language is fixed to en-US (no interactive prompt)
+    $selectedLanguage = Select-OperatorLanguage
 
     $runId = [guid]::NewGuid().ToString('N').Substring(0, 12)
     $null = Initialize-LogBootstrap -RunId $runId -LogPath $LogPath -DryRun:$DryRun -Quiet:$Quiet -ModoJson:$Json

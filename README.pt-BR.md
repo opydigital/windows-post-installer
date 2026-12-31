@@ -10,15 +10,14 @@ Para iniciar com um duplo clique ou pela linha de comando, execute [`Run-Bootstr
 
 - **Suportado:** Windows 10 LTSC 2021 (`19044`), Windows 11 LTSC 2024 (`26100` e `26200`) e reparo de edições domésticas e comerciais (`19045` e `22631+`).
 - **Fora de escopo:** Windows 10 LTSC 2019 (`17763`, que encerra com código `2`), ativação ou licenciamento do Windows, criação de exclusões no Microsoft Defender ou em outros antivírus, instalação de drivers e execução do Windows Update.
-- **Padrão de idioma:** código, nomes de arquivo, comentários e logs padrão seguem **`en-US`**. Na inicialização interativa sem `-Language`, o script pergunta ao operador se deseja `[1] en-US (English)` ou `[2] pt-BR (Português)` (padrão `1`). A escolha fica gravada em `state.json` para preservação automática no `-Resume`. A documentação principal em inglês está em [`README.md`](README.md).
+- **Padrão de idioma:** código, nomes de arquivo, comentários, logs e interface de execução utilizam apenas **`en-US`**. A documentação principal em inglês está em [`README.md`](README.md).
 
 ## Início rápido
 
 1. Baixe e extraia o arquivo único da release (`windows-post-installer-<tag>.zip`) na página de Releases do GitHub em uma pasta local.
 2. Execute `Run-Bootstrap.cmd` com duplo clique ou pelo prompt de comando.
 3. Confirme o pedido de permissão de administrador (UAC) quando o Windows exibi-lo.
-4. Escolha `[1] en-US` ou `[2] pt-BR` no menu inicial (pressione Enter para `en-US`).
-5. Aguarde a conclusão. Se o computador for uma edição `N`, o processo instalará o Media Feature Pack, pedirá reinicialização e retomará automaticamente no próximo logon **da mesma conta administradora**.
+4. Aguarde a conclusão. Se o computador for uma edição `N`, o processo instalará o Media Feature Pack, pedirá reinicialização e retomará automaticamente no próximo logon **da mesma conta administradora**.
 
 Os logs, o relatório JSON final e o arquivo de estado (`state.json`) ficam em `%ProgramData%\WindowsPostInstaller\`.
 
