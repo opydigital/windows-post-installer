@@ -6,6 +6,7 @@ set "SCRIPT_DIR=%~dp0"
 set "REPO_ROOT=%SCRIPT_DIR%.."
 set "OFFLINE_PS1=%SCRIPT_DIR%Build-OfflineBundle.ps1"
 set "MODULE_HASHES=%REPO_ROOT%\manifest\module-hashes.json"
+set "TOOLS_HASHES=%REPO_ROOT%\manifest\tools-hashes.json"
 
 REM Detect 64-bit Windows PowerShell 5.1 (supports 32-bit cmd via Sysnative)
 set "PS51=%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe"
@@ -49,7 +50,7 @@ if not "%errorLevel%"=="0" (
     exit /b 0
 )
 
-REM 2. Verify SHA-256 against manifest\module-hashes.json before removing MOTW (Zone.Identifier)
+REM 2. Verify SHA-256 against manifest\module-hashes.json and manifest\tools-hashes.json before removing MOTW (Zone.Identifier)
 if exist "%MODULE_HASHES%" (
     echo [INFO] Verifying SHA-256 integrity of modules before unblocking files...
     "%PS51%" -NoProfile -NonInteractive -Command ^
@@ -59,7 +60,9 @@ if exist "%MODULE_HASHES%" (
         "$mh = ([System.IO.File]::ReadAllText($mhPath, [System.Text.Encoding]::UTF8)) | ConvertFrom-Json;" ^
         "$sha = [System.Security.Cryptography.SHA256]::Create();" ^
         "try {" ^
-        "  foreach ($prop in $mh.files.PSObject.Properties) {" ^
+        "  $lists = @($mh);" ^
+        "  if (Test-Path -LiteralPath $env:TOOLS_HASHES) { $lists += (([System.IO.File]::ReadAllText($env:TOOLS_HASHES, [System.Text.Encoding]::UTF8)) | ConvertFrom-Json) }" ^
+        "  foreach ($list in $lists) { foreach ($prop in $list.files.PSObject.Properties) {" ^
         "    $rel = $prop.Name -replace '/', '\';" ^
         "    $full = [System.IO.Path]::Combine($root, $rel);" ^
         "    if (-not (Test-Path -LiteralPath $full)) { Write-Host ('[ERROR] Missing file: ' + $prop.Name); exit 5 }" ^
@@ -70,7 +73,7 @@ if exist "%MODULE_HASHES%" (
         "      Unblock-File -LiteralPath $full -ErrorAction Stop;" ^
         "      Write-Host ('[INFO] MOTW removed after valid SHA-256: ' + $prop.Name)" ^
         "    }" ^
-        "  }" ^
+        "  } }" ^
         "} finally { $sha.Dispose() }"
     if not "%errorLevel%"=="0" (
         echo [ERROR] Module integrity verification failed ^(exit 5^). Execution aborted.

@@ -1,0 +1,8 @@
+{
+  "schemaVersion": "1.0",
+  "generatedAt": "2026-12-30",
+  "files": {
+    "tools/Build-OfflineBundle.ps1": "f1945cd6c19e56b3c1c78943ef5ec18116907a4ca1efc40a57d48ab1db7adfc5",
+    "tools/Sign-Modules.ps1": "946754144a9a0bc45992ee220780e24979dbf8221fc57afdfec9f6a89f639f43"
+  }
+}

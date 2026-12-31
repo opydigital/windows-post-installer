@@ -42,6 +42,7 @@ jobs:
             README.pt-BR.md \
             manifest/manifest.json \
             manifest/module-hashes.json \
+            manifest/tools-hashes.json \
             src/ \
             tools/
           ZIP_SHA256="$(sha256sum "dist/${PKG_NAME}" | awk '{print $1}')"

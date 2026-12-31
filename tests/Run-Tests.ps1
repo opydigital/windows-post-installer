@@ -838,6 +838,24 @@ if (Test-Path -LiteralPath $offlineInstallCmdPath) {
     Assert-Verdadeiro ($oiText -notmatch '-ExecutionPolicy\s+Bypass') 'tools/Run-OfflineInstall.cmd does not use Bypass'
 }
 
+$toolsHashesPath = [System.IO.Path]::Combine($RaizRepo, 'manifest', 'tools-hashes.json')
+Assert-Verdadeiro (Test-Path -LiteralPath $toolsHashesPath) 'manifest/tools-hashes.json exists'
+if (Test-Path -LiteralPath $toolsHashesPath) {
+    $th = ([System.IO.File]::ReadAllText($toolsHashesPath, [System.Text.Encoding]::UTF8)) | ConvertFrom-Json
+    $thMismatch = @()
+    $shaTh = [System.Security.Cryptography.SHA256]::Create()
+    try {
+        foreach ($prop in $th.files.PSObject.Properties) {
+            $fullTh = [System.IO.Path]::Combine($RaizRepo, ($prop.Name -replace '/', [System.IO.Path]::DirectorySeparatorChar))
+            if (-not (Test-Path -LiteralPath $fullTh)) { $thMismatch += "MISSING:$($prop.Name)"; continue }
+            $fsTh = [System.IO.File]::OpenRead($fullTh)
+            try { $gotTh = ([System.BitConverter]::ToString($shaTh.ComputeHash($fsTh)) -replace '-', '').ToLowerInvariant() } finally { $fsTh.Dispose() }
+            if ($gotTh -ne ([string]$prop.Value).ToLowerInvariant()) { $thMismatch += $prop.Name }
+        }
+    } finally { $shaTh.Dispose() }
+    Assert-Verdadeiro ($thMismatch.Count -eq 0) 'All SHA-256 entries in manifest/tools-hashes.json match files' ($thMismatch -join ', ')
+}
+
 Assert-Igual 'en-US' (Get-OperatorLanguage) 'Default operator language is en-US'
 Assert-Igual 'AppX install/registration failure or fatal error with context' (Get-ExitCodeDescription -Code 7) 'C4: updated exit 7 label (en-US)'
 Assert-Igual 'en-US' (Select-OperatorLanguage -ExplicitLanguage 'pt-BR') 'Select-OperatorLanguage enforces en-US only'
