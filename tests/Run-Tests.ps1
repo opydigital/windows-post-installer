@@ -856,6 +856,11 @@ if (Test-Path -LiteralPath $toolsHashesPath) {
     Assert-Verdadeiro ($thMismatch.Count -eq 0) 'All SHA-256 entries in manifest/tools-hashes.json match files' ($thMismatch -join ', ')
 }
 
+$buildOfflinePath = [System.IO.Path]::Combine($RaizRepo, 'tools', 'Build-OfflineBundle.ps1')
+$buildOfflineText = [System.IO.File]::ReadAllText($buildOfflinePath, [System.Text.Encoding]::UTF8)
+Assert-Verdadeiro ($buildOfflineText.Length -gt 10000) 'tools/Build-OfflineBundle.ps1 is non-empty'
+Assert-Verdadeiro ($buildOfflineText -match 'Run-OfflineInstall\.cmd') 'tools/Build-OfflineBundle.ps1 bundles Run-OfflineInstall.cmd'
+
 Assert-Igual 'en-US' (Get-OperatorLanguage) 'Default operator language is en-US'
 Assert-Igual 'AppX install/registration failure or fatal error with context' (Get-ExitCodeDescription -Code 7) 'C4: updated exit 7 label (en-US)'
 Assert-Igual 'en-US' (Select-OperatorLanguage -ExplicitLanguage 'pt-BR') 'Select-OperatorLanguage enforces en-US only'
