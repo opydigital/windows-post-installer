@@ -180,3 +180,15 @@ Depois de rodar o bootstrap em uma máquina virtual Windows (Seção 10 do brief
 3. Captura do Game Bar com codificador de hardware.
 4. Em edição `N` (`EnterpriseSN`), logon com outra conta após o reinício obrigatório, verificando que a retomada aguarda sem falhar e preserva `state.json` e a tarefa agendada.
 5. No primeiro teste real do `VisualCppRedist_AIO_*.exe` no Windows, registro no JSONL dos parâmetros observados e do comportamento do instalador autoextraível.
+
+
+### Montando um pacote offline local
+
+Para baixar e verificar os artefatos do manifesto uma única vez em uma máquina Windows com internet e reutilizá-los localmente em várias VMs:
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\tools\Build-OfflineBundle.ps1 -OutputDir C:\WPI-Offline
+powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\Bootstrap-LTSC.ps1 -Offline -Source C:\WPI-Offline
+```
+
+Use `-IncludeDotNetDesktop` e `-IncludeCodecFallback` para incluir artefatos opcionais, `-SkipStore` para baixar somente os runtimes fixados e o XML de licença do winget, ou `-VerifyOnly` para validar uma pasta existente.

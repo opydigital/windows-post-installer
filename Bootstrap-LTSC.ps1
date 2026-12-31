@@ -192,7 +192,7 @@ function Invoke-ExportarPacoteOffline {
             if ($app.Count -gt 0) {
                 $url = Get-Fe3UrlDownload -PacoteFe3 $app[0] -Manifesto $Manifesto
                 $dest = [System.IO.Path]::Combine($dirStore, $app[0].FileName)
-                $dl = Invoke-DownloadVerificado -Uri $url -Destino $dest -HashEsperado $app[0].Sha256 -SignaturePolicy 'authenticode-microsoft-and-sha256' -ExigirAuthenticode $true -Estado $Estado
+                $dl = Invoke-DownloadVerificado -Uri $url -Destino $dest -HashEsperado $app[0].Sha256 -SignaturePolicy 'authenticode-microsoft-and-sha256' -ExigirAuthenticode $true -Estado $Estado -AllowHttpMicrosoftCdn
                 if ($dl.Sucesso) {
                     $storeFiles += [pscustomobject]@{ Name = $app[0].FileName; Sha256 = $app[0].Sha256; Package = [string]$p.name }
                 }

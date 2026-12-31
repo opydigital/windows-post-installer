@@ -180,3 +180,15 @@ After running the bootstrap inside a Windows virtual machine (Section 10 of the 
 3. Capture with Game Bar using the hardware encoder.
 4. On an `N` edition (`EnterpriseSN`), sign in with a different account after the mandatory reboot and verify that resume waits without failing while preserving `state.json` and the scheduled task.
 5. During the first real Windows run of `VisualCppRedist_AIO_*.exe`, record the observed switches and self-extractor behavior in the JSONL log.
+
+
+### Building a local offline bundle
+
+To download and verify all manifest artifacts once on a connected Windows machine and reuse them locally across VMs:
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\tools\Build-OfflineBundle.ps1 -OutputDir C:\WPI-Offline
+powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\Bootstrap-LTSC.ps1 -Offline -Source C:\WPI-Offline
+```
+
+Use `-IncludeDotNetDesktop` and `-IncludeCodecFallback` to include optional artifacts, `-SkipStore` to download only pinned runtimes and the winget license XML, or `-VerifyOnly` to validate an existing folder.

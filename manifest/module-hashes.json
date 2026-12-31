@@ -2,7 +2,7 @@
   "schemaVersion": "1.0",
   "generatedAt": "2026-12-30",
   "files": {
-    "Bootstrap-LTSC.ps1": "78193f223dfdaac9ca9de0c0678403a4192ea35dc2ca5411adb2fce9c5128998",
+    "Bootstrap-LTSC.ps1": "c7f6b2e294d9bf6f83847222ae960756a38827a50d82cb159739631d6551c25d",
     "manifest/manifest.json": "78e7af7bd44e4a9d8badb799e4c50c83a55c9f9737eddd0e6fe5913195f177d9",
     "src/Core/DownloadVerification.ps1": "fea08776377d35409470a8dda6e3a946e316d77d10bd5db550ffb3d1da3c5a82",
     "src/Core/ExitCodes.ps1": "dd77aa715fe66fb78668b58751dd3d816cbd13bc2e8290ea10180b32aa4983e1",
