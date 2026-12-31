@@ -10,7 +10,7 @@
     "src/Core/Logging.ps1": "dcc647c498bef65f324bbb934b10d6ca05f56e07fdea56eae2d3a87e28cd51d1",
     "src/Core/StateMachine.ps1": "df902609e4bda350cbe203a1b018d3d0edb3a2998a1ce00d6937483f2f0166e4",
     "src/Core/StepContract.ps1": "712a35c1aadc5cc1f2c3223332eadabe77608a56dca5b252a1cf1f2f91e52e3b",
-    "src/Core/StoreCdnClient.ps1": "846125191cc3bdb630e0f7a9a5dfb6e4bec0dd733a5146c864882357507eb829",
+    "src/Core/StoreCdnClient.ps1": "022dde132f6d0193ec986bf1b8a185a4ff658cbc9a511ca4d3ede54253a04df4",
     "src/Core/StoreLtscAdapter.ps1": "73c614748991582164a8844efc13184c3530e017a7c56e49c5a7a173837aea6d",
     "src/Core/SystemDetection.ps1": "cb768ee0b9d898fd2bbb6647d3ea7854c0720eacc3a38a46a06b439882c5f039",
     "src/Core/SystemElevation.ps1": "0848a6285ee0c7c0c9e0e80db93da20ed4055a0e42ec09b793fa50cbb0f7d09a",

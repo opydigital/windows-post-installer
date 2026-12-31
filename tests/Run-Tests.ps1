@@ -881,6 +881,32 @@ try {
 finally {
     Remove-Item -LiteralPath $depTestDir -Recurse -Force -ErrorAction SilentlyContinue
 }
+$compatTestDir = [System.IO.Path]::Combine([System.IO.Path]::GetTempPath(), 'wpi-compat-' + [Guid]::NewGuid().ToString('N'))
+New-Item -ItemType Directory -Path $compatTestDir -Force | Out-Null
+try {
+    Add-Type -AssemblyName System.IO.Compression -ErrorAction Stop
+    Add-Type -AssemblyName System.IO.Compression.FileSystem -ErrorAction Stop
+    $mkPkg = {
+        param([string]$file, [string]$xml)
+        $path = [System.IO.Path]::Combine($compatTestDir, $file)
+        $fs = [System.IO.File]::Create($path)
+        $za = New-Object System.IO.Compression.ZipArchive($fs, [System.IO.Compression.ZipArchiveMode]::Create)
+        $entry = $za.CreateEntry('AppxManifest.xml')
+        $sw = New-Object System.IO.StreamWriter($entry.Open())
+        $sw.Write($xml)
+        $sw.Dispose(); $za.Dispose(); $fs.Dispose()
+        return $path
+    }
+    $xboxPkg = & $mkPkg 'xbox.msix' '<Package><Dependencies><TargetDeviceFamily Name="Windows.Xbox" MinVersion="10.0.19041.0" /></Dependencies></Package>'
+    $win11Pkg = & $mkPkg 'win11.msix' '<Package><Dependencies><TargetDeviceFamily Name="Windows.Universal" MinVersion="10.0.22621.0" /></Dependencies></Package>'
+    $win10Pkg = & $mkPkg 'win10.msix' '<Package><Dependencies><TargetDeviceFamily Name="Windows.Universal" MinVersion="10.0.19041.0" /></Dependencies></Package>'
+    Assert-Verdadeiro (-not (Test-PacoteCompativelComSistema -CaminhoPacote $xboxPkg -CurrentBuild 19044 -Arquitetura 'x64').Compativel) 'Test-PacoteCompativelComSistema rejects Windows.Xbox-only packages'
+    Assert-Verdadeiro (-not (Test-PacoteCompativelComSistema -CaminhoPacote $win11Pkg -CurrentBuild 19044 -Arquitetura 'x64').Compativel) 'Test-PacoteCompativelComSistema rejects Win11 MinVersion 22621 on build 19044'
+    Assert-Verdadeiro (Test-PacoteCompativelComSistema -CaminhoPacote $win10Pkg -CurrentBuild 19044 -Arquitetura 'x64').Compativel 'Test-PacoteCompativelComSistema accepts MinVersion 19041 on build 19044'
+}
+finally {
+    Remove-Item -LiteralPath $compatTestDir -Recurse -Force -ErrorAction SilentlyContinue
+}
 $map0 = ConvertFrom-StoreLtscExitCode -CodigoStoreLtsc 0
 Assert-Igual 0 $map0.CodigoSaida 'Store-LTSC 0 -> 0'
 Assert-Igual 0 $map0.UpstreamExitCode 'C4: UpstreamExitCode preservado (0)'

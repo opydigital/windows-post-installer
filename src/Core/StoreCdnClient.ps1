@@ -122,6 +122,119 @@ function Select-DependenciasUsadas {
     return @($usadas)
 }
 
+function Test-PacoteCompativelComSistema {
+    <#
+    .SYNOPSIS
+        Checks AppxManifest TargetDeviceFamily and MinVersion against the current OS build.
+    .DESCRIPTION
+        Prevents installing Windows.Xbox-only bundles or Windows 11-only builds (e.g. MinVersion 10.0.22621.0)
+        on Windows 10 LTSC (19044), allowing callers to fall back to the next compatible FE3 candidate.
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory = $true)]
+        [string]$CaminhoPacote,
+
+        [Parameter(Mandatory = $true)]
+        [int]$CurrentBuild,
+
+        [Parameter(Mandatory = $false)]
+        [string]$Arquitetura = 'x64'
+    )
+
+    try {
+        Add-Type -AssemblyName System.IO.Compression -ErrorAction Stop
+        Add-Type -AssemblyName System.IO.Compression.FileSystem -ErrorAction Stop
+        $zip = [System.IO.Compression.ZipFile]::OpenRead($CaminhoPacote)
+        try {
+            $findEntry = {
+                param($archive, [string]$target)
+                $norm = ($target -replace '\\', '/').TrimStart('/')
+                foreach ($e in $archive.Entries) {
+                    if ((($e.FullName -replace '\\', '/').TrimStart('/')) -ieq $norm) { return $e }
+                }
+                return $null
+            }
+            $readManifest = {
+                param($archive)
+                $entry = & $findEntry $archive 'AppxManifest.xml'
+                if ($null -eq $entry) { return $null }
+                $sr = New-Object System.IO.StreamReader($entry.Open())
+                try { return [xml]$sr.ReadToEnd() } finally { $sr.Dispose() }
+            }
+            $manifests = @()
+            $bundleEntry = & $findEntry $zip 'AppxMetadata/AppxBundleManifest.xml'
+            if ($null -ne $bundleEntry) {
+                $sr = New-Object System.IO.StreamReader($bundleEntry.Open())
+                try { $bx = [xml]$sr.ReadToEnd() } finally { $sr.Dispose() }
+                foreach ($pkg in @($bx.GetElementsByTagName('Package'))) {
+                    if ([string]$pkg.GetAttribute('Type') -ne 'application') { continue }
+                    $arch = [string]$pkg.GetAttribute('Architecture')
+                    if ($arch -and $arch -ne $Arquitetura -and $arch -ne 'neutral') { continue }
+                    $inner = & $findEntry $zip ([string]$pkg.GetAttribute('FileName'))
+                    if ($null -eq $inner) { continue }
+                    $ms = New-Object System.IO.MemoryStream
+                    $es = $inner.Open()
+                    try { $es.CopyTo($ms) } finally { $es.Dispose() }
+                    $ms.Position = 0
+                    $innerZip = New-Object System.IO.Compression.ZipArchive($ms, [System.IO.Compression.ZipArchiveMode]::Read)
+                    try { $m = & $readManifest $innerZip; if ($null -ne $m) { $manifests += $m } } finally { $innerZip.Dispose(); $ms.Dispose() }
+                }
+            }
+            else {
+                $m = & $readManifest $zip
+                if ($null -ne $m) { $manifests += $m }
+            }
+
+            if ($manifests.Count -eq 0) {
+                return [pscustomobject]@{ Compativel = $true; Motivo = 'No readable AppxManifest.xml; deferring check to AppX deployment.' }
+            }
+
+            $osMax = [version]"10.0.$CurrentBuild.65535"
+            foreach ($m in $manifests) {
+                $families = @($m.GetElementsByTagName('TargetDeviceFamily'))
+                if ($families.Count -eq 0) { continue }
+                $matching = @($families | Where-Object {
+                    $name = [string]$_.GetAttribute('Name')
+                    $name -ieq 'Windows.Desktop' -or $name -ieq 'Windows.Universal'
+                })
+                if ($matching.Count -eq 0) {
+                    $names = @($families | ForEach-Object { [string]$_.GetAttribute('Name') }) -join ', '
+                    return [pscustomobject]@{
+                        Compativel = $false
+                        Motivo     = "Incompatible TargetDeviceFamily ($names); requires Windows.Desktop or Windows.Universal."
+                    }
+                }
+                $compatFound = $false
+                $minRequired = ''
+                foreach ($fam in $matching) {
+                    $minStr = [string]$fam.GetAttribute('MinVersion')
+                    $minVer = Convert-VersaoSegura -Texto $minStr
+                    if ($null -eq $minVer -or $minVer -le $osMax) {
+                        $compatFound = $true
+                        break
+                    }
+                    $minRequired = "$($fam.GetAttribute('Name')) >= $minStr"
+                }
+                if (-not $compatFound) {
+                    return [pscustomobject]@{
+                        Compativel = $false
+                        Motivo     = "Requires $minRequired (current build is $CurrentBuild)."
+                    }
+                }
+            }
+        }
+        finally {
+            $zip.Dispose()
+        }
+        return [pscustomobject]@{ Compativel = $true; Motivo = 'Compatible with current OS build and device family.' }
+    }
+    catch {
+        Write-Verbose "Unable to verify package compatibility: $($_.Exception.Message)"
+        return [pscustomobject]@{ Compativel = $true; Motivo = 'Pre-check unavailable; deferring check to AppX deployment.' }
+    }
+}
+
 function Test-LicencaStoreXml {
     [CmdletBinding()]
     param(
@@ -339,6 +452,10 @@ function Get-PacotesFe3PorCategoria {
             $sha256Hex = ([System.BitConverter]::ToString($bytes) -replace '-', '').ToLowerInvariant()
         }
         $extensao = [System.IO.Path]::GetExtension($fileNode.GetAttribute('FileName')).ToLowerInvariant()
+        $ehCriptografado = ($extensao -match '^\.e(appx|msix)')
+        if ($ehCriptografado) {
+            continue
+        }
         $updateIdNode = $frag.SelectSingleNode('/r/UpdateIdentity')
         $partes = $moniker -split '_'
         $archPkg = if ($partes.Count -ge 3) { $partes[2].ToLowerInvariant() } else { 'neutral' }
@@ -358,12 +475,15 @@ function Get-PacotesFe3PorCategoria {
             Sha1Base64       = $fileNode.GetAttribute('Digest')
             Sha256           = $sha256Hex
             IsFramework      = ($props.GetAttribute('IsAppxFramework') -eq 'true')
+            IsEncrypted      = $ehCriptografado
             PackageRank      = [int]('0' + $props.GetAttribute('PackageRank'))
             DeviceAttributes = $attrs
         }
     }
 
-    return @($pacotes | Sort-Object -Property @{ Expression = { $_.PackageRank }; Descending = $true })
+    return @($pacotes | Sort-Object -Property `
+        @{ Expression = { $_.PackageRank }; Descending = $true }, `
+        @{ Expression = { $v = Convert-VersaoSegura -Texto $_.Version; if ($null -ne $v) { $v } else { [version]'0.0.0.0' } }; Descending = $true })
 }
 
 function Get-Fe3UrlDownload {
@@ -884,7 +1004,6 @@ function Install-PacoteUwpOrquestrado {
         $listaFe3 = @(Get-PacotesFe3PorCategoria -CategoryId $cat.WuCategoryId -InfoSistema $InfoSistema -Manifesto $Manifesto)
         $apps = @($listaFe3 | Where-Object { -not $_.IsFramework -and $_.Nome -eq $Pacote.name })
         if ($apps.Count -gt 0) {
-            $appAlvo = $apps[0]
             $depsBaixadas = @()
             $fws = @($listaFe3 | Where-Object { $_.IsFramework -and ($_.Architecture -eq $InfoSistema.Arquitetura -or $_.Architecture -eq 'neutral') })
             $fwsPorNome = $fws | Group-Object -Property Nome
@@ -897,20 +1016,6 @@ function Install-PacoteUwpOrquestrado {
                     throw "Falha ao baixar framework $($maisNovo.Nome): $($dlFw.Motivo)"
                 }
                 $depsBaixadas += $dlFw.Caminho
-            }
-
-            $urlApp = Get-Fe3UrlDownload -PacoteFe3 $appAlvo -Manifesto $Manifesto
-            $destApp = [System.IO.Path]::Combine($DiretorioCache, $appAlvo.FileName)
-            $dlApp = Invoke-DownloadVerificado -Uri $urlApp -Destino $destApp -HashEsperado $appAlvo.Sha256 -SignaturePolicy 'authenticode-microsoft-and-sha256' -ExigirAuthenticode $true -Estado $Estado -AllowHttpMicrosoftCdn
-            if (-not $dlApp.Sucesso) {
-                return [pscustomobject]@{
-                    Sucesso      = $false
-                    CodigoSaida  = $dlApp.CodigoSaida
-                    HResult      = $dlApp.HResult
-                    Provisionado = $false
-                    Registrado   = $false
-                    Detalhes     = $dlApp.Motivo
-                }
             }
 
             $caminhoLic = ''
@@ -938,20 +1043,69 @@ function Install-PacoteUwpOrquestrado {
                 $caminhoLic = $dlLic.Caminho
             }
 
-            return Install-PacoteUwpComTratamento `
-                -NomePacote ([string]$Pacote.name) `
-                -PackageFamilyName ([string]$Pacote.packageFamilyName) `
-                -CaminhoPacote $dlApp.Caminho `
-                -VersaoAlvo ([string]$appAlvo.Version) `
-                -CaminhoLicenca $caminhoLic `
-                -DependencyPaths @(Select-DependenciasUsadas -CaminhoPacote $dlApp.Caminho -DependencyPaths $depsBaixadas -Arquitetura $InfoSistema.Arquitetura) `
-                -AllowForceUpdateFromAnyVersion:$permiteForceAny `
-                -LegacyMajorVersion $legacyMajor `
-                -ModernMajorVersion $modernMajor `
-                -ApenasProvisionar:$apenasProv `
-                -RequerLicenca:([bool]$Pacote.requiresLicenseXml) `
-                -SessionId $InfoSistema.SessionId `
-                -SemSleep:$SemSleep
+            $ultimoResultado = $null
+            foreach ($appAlvo in $apps) {
+                $urlApp = Get-Fe3UrlDownload -PacoteFe3 $appAlvo -Manifesto $Manifesto
+                $destApp = [System.IO.Path]::Combine($DiretorioCache, $appAlvo.FileName)
+                $dlApp = Invoke-DownloadVerificado -Uri $urlApp -Destino $destApp -HashEsperado $appAlvo.Sha256 -SignaturePolicy 'authenticode-microsoft-and-sha256' -ExigirAuthenticode $true -Estado $Estado -AllowHttpMicrosoftCdn
+                if (-not $dlApp.Sucesso) {
+                    $ultimoResultado = [pscustomobject]@{
+                        Sucesso      = $false
+                        CodigoSaida  = $dlApp.CodigoSaida
+                        HResult      = $dlApp.HResult
+                        Provisionado = $false
+                        Registrado   = $false
+                        Detalhes     = $dlApp.Motivo
+                    }
+                    continue
+                }
+
+                $compat = Test-PacoteCompativelComSistema -CaminhoPacote $dlApp.Caminho -CurrentBuild ([int]$InfoSistema.CurrentBuild) -Arquitetura $InfoSistema.Arquitetura
+                if (-not $compat.Compativel) {
+                    Write-LogEstruturado -Nivel 'WARN' -Fase 'CORE' -Etapa ([string]$Pacote.name) `
+                        -Mensagem "Skipping incompatible FE3 candidate $($appAlvo.FileName): $($compat.Motivo)"
+                    $ultimoResultado = [pscustomobject]@{
+                        Sucesso      = $false
+                        CodigoSaida  = 7
+                        HResult      = '0x80073CFD'
+                        Provisionado = $false
+                        Registrado   = $false
+                        Detalhes     = "Skipped $($appAlvo.FileName): $($compat.Motivo)"
+                    }
+                    continue
+                }
+
+                $resInstall = Install-PacoteUwpComTratamento `
+                    -NomePacote ([string]$Pacote.name) `
+                    -PackageFamilyName ([string]$Pacote.packageFamilyName) `
+                    -CaminhoPacote $dlApp.Caminho `
+                    -VersaoAlvo ([string]$appAlvo.Version) `
+                    -CaminhoLicenca $caminhoLic `
+                    -DependencyPaths @(Select-DependenciasUsadas -CaminhoPacote $dlApp.Caminho -DependencyPaths $depsBaixadas -Arquitetura $InfoSistema.Arquitetura) `
+                    -AllowForceUpdateFromAnyVersion:$permiteForceAny `
+                    -LegacyMajorVersion $legacyMajor `
+                    -ModernMajorVersion $modernMajor `
+                    -ApenasProvisionar:$apenasProv `
+                    -RequerLicenca:([bool]$Pacote.requiresLicenseXml) `
+                    -SessionId $InfoSistema.SessionId `
+                    -SemSleep:$SemSleep
+
+                if ($resInstall.Sucesso) {
+                    return $resInstall
+                }
+                $ultimoResultado = $resInstall
+                if ($resInstall.HResult -in @('0x80073CFD', '0x80080204')) {
+                    Write-LogEstruturado -Nivel 'WARN' -Fase 'CORE' -Etapa ([string]$Pacote.name) `
+                        -Mensagem "FE3 candidate $($appAlvo.FileName) failed with $($resInstall.HResult); trying next candidate if available." `
+                        -HResult $resInstall.HResult
+                    continue
+                }
+                return $resInstall
+            }
+
+            if ($null -ne $ultimoResultado) {
+                return $ultimoResultado
+            }
         }
     }
     catch {
